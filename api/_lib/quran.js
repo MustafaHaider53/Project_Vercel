@@ -1,0 +1,425 @@
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+let _quranMetaCache = null;
+
+export function getQuranMetadata() {
+  if (_quranMetaCache) return _quranMetaCache;
+  const metaPath = path.resolve(__dirname, "../../public/quran_metadata.json");
+  const raw = fs.readFileSync(metaPath, "utf8");
+  _quranMetaCache = JSON.parse(raw).surahs;
+  return _quranMetaCache;
+}
+
+export const SIPARA_TO_SURAH = {
+  1: 1, 2: 2, 3: 2, 4: 3, 5: 4, 6: 4, 7: 5, 8: 6, 9: 7, 10: 8,
+  11: 9, 12: 11, 13: 12, 14: 15, 15: 17, 16: 18, 17: 21, 18: 23, 19: 25, 20: 27,
+  21: 29, 22: 33, 23: 36, 24: 39, 25: 41, 26: 46, 27: 51, 28: 58, 29: 67, 30: 78,
+};
+
+export const SIPARA_NAMES = {
+  1: "Sipara 1 (الم)", 2: "Sipara 2 (سيقول)", 3: "Sipara 3 (تلك الرسل)", 4: "Sipara 4 (لن تنالوا)",
+  5: "Sipara 5 (والمحصنات)", 6: "Sipara 6 (لا يحب الله)", 7: "Sipara 7 (وإذا سمعوا)", 8: "Sipara 8 (ولو أننا)",
+  9: "Sipara 9 (قال الملأ)", 10: "Sipara 10 (واعلموا)", 11: "Sipara 11 (يعتذرون)", 12: "Sipara 12 (وما من دابة)",
+  13: "Sipara 13 (وما أبرئ)", 14: "Sipara 14 (ربما)", 15: "Sipara 15 (سبحان الذي)", 16: "Sipara 16 (قال ألم)",
+  17: "Sipara 17 (اقترب للناس)", 18: "Sipara 18 (قد أفلح)", 19: "Sipara 19 (وقال الذين)", 20: "Sipara 20 (أمن خلق)",
+  21: "Sipara 21 (اتل ما أوحي)", 22: "Sipara 22 (ومن يقنت)", 23: "Sipara 23 (وما لي)", 24: "Sipara 24 (فمن أظلم)",
+  25: "Sipara 25 (إليه يرد)", 26: "Sipara 26 (حم)", 27: "Sipara 27 (قال فما خطبكم)", 28: "Sipara 28 (قد سمع الله)",
+  29: "Sipara 29 (تبارك الذي)", 30: "Sipara 30 (عم يتساءلون)",
+};
+
+export const SIPARA_SHORT = Object.fromEntries(
+  Array.from({ length: 30 }, (_, i) => [i + 1, `Sipara ${i + 1}`])
+);
+
+// All 12 Ahkam DB columns (canonical spelling matching master_schema.sql)
+export const AHKAM_MAP = {
+  ikhfa: "Ikhfa",
+  izhaar: "Izhaar",
+  qalqalah: "Qalqalah",
+  ism_jalalah: "Ism Jalal",
+  tahreek_sakin: "Tahreek",
+  gunnah: "Gunnah",
+  idgham: "Idgham",
+  madd_lazim: "Mad",
+  madd_muttasil: "M. Mutta.",
+  mad_tabaiee: "M. Tabai.",
+  ikhfa_shafawi: "Ikhfa Shaf.",
+  iqlab: "Iqlab",
+};
+
+// Simplified 4 Tajweed toggles for ultra-fast mobile teacher UI
+export const SIMPLE_TAJWEED = [
+  { key: "irab", label: "I'rab" },
+  { key: "ikhfa", label: "Ikhfa" },
+  { key: "madd_lazim", label: "Mad" },
+  { key: "iqlab", label: "Iqlab" },
+];
+
+// All 28 Makharij DB columns (NOTE: makhraj_thaal — fixes legacy makhraj_dhaal typo!)
+export const MAKHRAJ_MAP = {
+  makhraj_alif: "أ",
+  makhraj_baa: "ب",
+  makhraj_taa: "ت",
+  makhraj_thaa: "ث",
+  makhraj_jeem: "ج",
+  makhraj_haa: "ح",
+  makhraj_khaa: "خ",
+  makhraj_daal: "د",
+  makhraj_thaal: "ذ",
+  makhraj_raa: "ر",
+  makhraj_zaa: "ز",
+  makhraj_seen: "س",
+  makhraj_sheen: "ش",
+  makhraj_saad: "ص",
+  makhraj_daad: "ض",
+  makhraj_taa_thick: "ط",
+  makhraj_zaa_thick: "ظ",
+  makhraj_ain: "ع",
+  makhraj_ghain: "غ",
+  makhraj_faa: "ف",
+  makhraj_qaaf: "ق",
+  makhraj_kaaf: "ك",
+  makhraj_laam: "ل",
+  makhraj_meem: "م",
+  makhraj_noon: "ن",
+  makhraj_haa_weak: "هـ",
+  makhraj_waw: "و",
+  makhraj_yaa: "ي",
+};
+
+// 13 key Makharij letters rendered in compact mobile grid
+export const SIMPLE_MAKHARIJ = [
+  "makhraj_daad", "makhraj_saad", "makhraj_seen", "makhraj_thaa",
+  "makhraj_haa_weak", "makhraj_haa", "makhraj_ain",
+  "makhraj_zaa_thick", "makhraj_taa_thick", "makhraj_thaal", "makhraj_zaa",
+  "makhraj_kaaf", "makhraj_qaaf",
+];
+
+export const MUSAID_MAP = {
+  musaid_end_part: "End Part",
+  musaid_beg_part: "Beginning Part",
+  musaid_ayat_after_ayat: "Ayat Linkage",
+  musaid_page_after_page: "Page Transition",
+  musaid_no_image: "No Page Image",
+  musaid_lehen: "Lehen Only",
+};
+
+export const JADEED_REASON_LABELS = {
+  weak_hifz: "Weak Hifz",
+  airab_mistakes: "Airab Mistakes",
+  time_exceeded: "Time Exceeded",
+  weak_murajat: "Weak Murajat",
+  weak_juzulhali: "Weak Juz'ul Hali",
+  weak_jadeed: "Weak Jadeed",
+};
+
+/**
+ * Single canonical marks calculation used everywhere (Teacher UI, Reports, Emails).
+ */
+export function calcMarks(counts) {
+  if (!counts) return null;
+  if (counts.manual_marks !== null && counts.manual_marks !== undefined && counts.manual_marks !== "") {
+    const v = Number(counts.manual_marks);
+    if (Number.isFinite(v)) return Math.max(0, Math.min(10, v));
+  }
+  if (counts.is_zero_marks) return 0;
+  const tq = Number(counts.talqeen) || 0;
+  const tb = Number(counts.tanbeeh) || 0;
+  return Math.max(0, 10 - 0.5 * tq - 0.25 * tb);
+}
+
+/**
+ * Formats a Murajat session display title cleanly (Sipara name when matching SIPARA_TO_SURAH).
+ */
+export function formatMurajatLabel(row, { short = false } = {}) {
+  const page = Number(row.page_number) || 0;
+  const surahObj = Array.isArray(row.surahs) ? row.surahs[0] : row.surahs;
+  const surahNum = Number(surahObj?.number || row.surah_id) || 0;
+  const surahName = surahObj?.name_en || "";
+  if (page >= 1 && page <= 30 && (surahNum === SIPARA_TO_SURAH[page] || !surahName)) {
+    return short ? `Sipara ${page}` : SIPARA_NAMES[page] || `Sipara ${page}`;
+  }
+  if (surahName && page > 0) return `${surahName} (p.${page})`;
+  return surahName || (page > 0 ? `Sipara ${page}` : "Murajat");
+}
+
+/**
+ * Formats a Juz'ul Hali session display title cleanly (handles both new 1-10 page counts & legacy rows).
+ */
+export function formatJuzulhaliLabel(row) {
+  const page = Number(row.page_number) || 0;
+  const surahObj = Array.isArray(row.surahs) ? row.surahs[0] : row.surahs;
+  const surahNum = Number(surahObj?.number || row.surah_id) || 0;
+  const surahName = surahObj?.name_en || "";
+  if (surahNum && page >= 1 && page <= 30 && surahNum === SIPARA_TO_SURAH[page]) {
+    return SIPARA_NAMES[page] || `Sipara ${page}`;
+  }
+  if (!surahName && page >= 1 && page <= 30) {
+    return page === 1 ? "1 Page" : `${page} Pages`;
+  }
+  if (surahName && page > 0) return `${surahName} (${page}p)`;
+  return page > 0 ? `${page} Pages` : "Juz'ul Hali";
+}
+
+/**
+ * Resolves exact Madani Mushaf page for (surahNumber, ayahNumber) using quran_metadata.json.
+ */
+export function resolveMushafPage(surahNumber, ayahNumber, fallbackPage = null) {
+  const meta = getQuranMetadata();
+  const s = meta[String(surahNumber)];
+  if (!s || !s.pages) return Number(fallbackPage) || null;
+  const ay = Number(ayahNumber);
+  if (Number.isFinite(ay)) {
+    for (const [pgStr, ayahs] of Object.entries(s.pages)) {
+      if (ayahs.includes(ay)) return Number(pgStr);
+    }
+  }
+  if (fallbackPage && s.pages[String(fallbackPage)]) return Number(fallbackPage);
+  const pageNums = Object.keys(s.pages).map(Number).sort((a, b) => a - b);
+  return pageNums[0] || Number(fallbackPage) || null;
+}
+
+/**
+ * Validates that a new Jadeed entry strictly moves FORWARD (for E-learning compatibility).
+ * Teachers are strictly blocked from backward entries; Admin (Burooj) can pass adminOverride=true.
+ */
+export function validateForwardJadeed({
+  newSurahNumber,
+  newPage,
+  newAyah,
+  historyEntries = [],
+  isAdmin = false,
+  adminOverride = false,
+}) {
+  const meta = getQuranMetadata();
+  const sNum = Number(newSurahNumber);
+  const pg = Number(newPage);
+  const ay = Number(newAyah);
+
+  const surahMeta = meta[String(sNum)];
+  if (!surahMeta) {
+    return { allowed: false, reason: `Invalid Surah number (${sNum}).` };
+  }
+  const pageAyahs = surahMeta.pages?.[String(pg)];
+  if (!pageAyahs) {
+    const validPages = Object.keys(surahMeta.pages || {}).map(Number).sort((a, b) => a - b);
+    return {
+      allowed: false,
+      reason: `Page ${pg} does not belong to ${surahMeta.name_en} (valid pages: ${validPages[0]}–${validPages[validPages.length - 1]}).`,
+    };
+  }
+  if (!pageAyahs.includes(ay)) {
+    return {
+      allowed: false,
+      reason: `Ayah ${ay} is not on Page ${pg} of ${surahMeta.name_en} (valid ayahs: ${pageAyahs[0]}–${pageAyahs[pageAyahs.length - 1]}).`,
+    };
+  }
+
+  if (isAdmin && adminOverride) {
+    return { allowed: true, overridden: true };
+  }
+
+  if (!historyEntries || historyEntries.length === 0) {
+    return { allowed: true };
+  }
+
+  // Chronological order (oldest -> latest)
+  const sorted = [...historyEntries].sort((a, b) => {
+    const da = String(a.activity_date || "");
+    const db = String(b.activity_date || "");
+    if (da !== db) return da.localeCompare(db);
+    return String(a.created_at || "").localeCompare(String(b.created_at || ""));
+  });
+
+  const latest = sorted[sorted.length - 1];
+  const latestSurahObj = Array.isArray(latest.surahs) ? latest.surahs[0] : latest.surahs;
+  const latestSurahNum = Number(latestSurahObj?.number || latest.surah_id);
+  const latestPage = Number(latest.page_number);
+  const latestAyah = Number(latest.ayah_number);
+  const latestSurahName = latestSurahObj?.name_en || meta[String(latestSurahNum)]?.name_en || `Surah ${latestSurahNum}`;
+
+  // Case 1: Same Surah — page and ayah MUST move strictly forward
+  if (sNum === latestSurahNum) {
+    if (pg < latestPage) {
+      return {
+        allowed: false,
+        code: "BACKWARD_PAGE",
+        reason: `Cannot move backward in ${latestSurahName}: latest is Page ${latestPage} Ayah ${latestAyah}, you selected Page ${pg}.`,
+      };
+    }
+    if (pg === latestPage && ay <= latestAyah) {
+      return {
+        allowed: false,
+        code: "BACKWARD_AYAH",
+        reason: `Cannot go backward or repeat in ${latestSurahName}: latest is Page ${latestPage} Ayah ${latestAyah}, you selected Ayah ${ay}.`,
+      };
+    }
+    return { allowed: true };
+  }
+
+  // Case 2: Different Surah — block returning to ANY Surah already memorized earlier
+  const earlierVisited = sorted.slice(0, -1).find((e) => {
+    const so = Array.isArray(e.surahs) ? e.surahs[0] : e.surahs;
+    return Number(so?.number || e.surah_id) === sNum;
+  });
+  if (earlierVisited) {
+    return {
+      allowed: false,
+      code: "REVISIT_COMPLETED_SURAH",
+      reason: `Cannot move backward to ${surahMeta.name_en} (already recited on ${earlierVisited.activity_date}; student is now on ${latestSurahName}).`,
+    };
+  }
+
+  // Case 3: Direction guard within reverse-memorized Juz 28–30 (Surahs 58–114 go 114 -> 58)
+  if (latestSurahNum >= 58 && latestSurahNum <= 114 && sNum > latestSurahNum && sNum <= 114) {
+    return {
+      allowed: false,
+      code: "BACKWARD_REVERSE_SURAH",
+      reason: `Cannot move backward from ${latestSurahName} (#${latestSurahNum}) to ${surahMeta.name_en} (#${sNum}) in Juz 28–30.`,
+    };
+  }
+
+  // Case 4: Direction guard within forward-memorized Juz 1–27 (Surahs 2–57 go 2 -> 57 unless student's history is reverse)
+  if (latestSurahNum >= 2 && latestSurahNum <= 57 && sNum >= 2 && sNum < latestSurahNum) {
+    // Detect if student's own history in Surahs 2..57 moves reverse
+    let reverseTransitions = 0;
+    let forwardTransitions = 0;
+    for (let i = 1; i < sorted.length; i++) {
+      const pS = Number((Array.isArray(sorted[i - 1].surahs) ? sorted[i - 1].surahs[0] : sorted[i - 1].surahs)?.number || sorted[i - 1].surah_id);
+      const cS = Number((Array.isArray(sorted[i].surahs) ? sorted[i].surahs[0] : sorted[i].surahs)?.number || sorted[i].surah_id);
+      if (pS >= 2 && pS <= 57 && cS >= 2 && cS <= 57 && pS !== cS) {
+        if (cS < pS) reverseTransitions++;
+        else forwardTransitions++;
+      }
+    }
+    if (reverseTransitions <= forwardTransitions) {
+      return {
+        allowed: false,
+        code: "BACKWARD_FORWARD_SURAH",
+        reason: `Cannot move backward from ${latestSurahName} (#${latestSurahNum}) to ${surahMeta.name_en} (#${sNum}).`,
+      };
+    }
+  }
+
+  return { allowed: true };
+}
+
+/**
+ * Segment-Delta Mushaf Page Counter.
+ * Accurately credits skipped/unmarked days (e.g. Thu p.564 -> Mon p.567 = +3 pages),
+ * avoids short-Surah double-counting (Surahs 112/113/114 on p.604 = 1 page),
+ * and handles Juz wrap jumps cleanly (e.g. p.582 -> Surah Al-Baqarah p.2 != 580 pages!).
+ *
+ * @param {Array} allEntriesChronological - All Jadeed entries for 1 student up to range end (incl. baseline before range).
+ * @param {Array<string>} monthKeys - e.g. ["2026-09", "2026-10", "2026-11"].
+ * @returns {{ byMonth: Record<string, number>, total: number }}
+ */
+export function computeSegmentDeltaJadeedPages(allEntriesChronological, monthKeys) {
+  const byMonth = Object.fromEntries(monthKeys.map((k) => [k, 0]));
+  if (!allEntriesChronological || allEntriesChronological.length === 0) {
+    return { byMonth, total: 0 };
+  }
+
+  const monthSet = new Set(monthKeys);
+  const firstMonthStart = `${monthKeys[0]}-01`;
+
+  // Sort chronologically
+  const sorted = [...allEntriesChronological].sort((a, b) => {
+    const da = String(a.activity_date || "");
+    const db = String(b.activity_date || "");
+    if (da !== db) return da.localeCompare(db);
+    return String(a.created_at || "").localeCompare(String(b.created_at || ""));
+  });
+
+  // Track unique credited Mushaf pages per month so same page isn't double-counted in the same month
+  const creditedPagesByMonth = new Map(monthKeys.map((k) => [k, new Set()]));
+  let prevPage = null;
+
+  for (const entry of sorted) {
+    const dt = String(entry.activity_date || "");
+    const so = Array.isArray(entry.surahs) ? entry.surahs[0] : entry.surahs;
+    const sNum = Number(so?.number || entry.surah_id);
+    const pg = resolveMushafPage(sNum, entry.ayah_number, entry.page_number);
+    if (!pg || pg < 1 || pg > 604) continue;
+
+    if (dt < firstMonthStart) {
+      prevPage = pg;
+      continue;
+    }
+
+    const mk = dt.slice(0, 7);
+    if (!monthSet.has(mk)) {
+      prevPage = pg;
+      continue;
+    }
+
+    const mSet = creditedPagesByMonth.get(mk);
+
+    if (prevPage === null) {
+      // First-ever entry for this student
+      mSet.add(pg);
+    } else if (pg === prevPage) {
+      // Same page as previous entry: credit only if student hasn't credited this page in this month yet
+      // (only if prevPage wasn't already credited earlier — e.g. continuing a page started last month doesn't double-count unless first entry)
+      if (mSet.size === 0 && dt >= firstMonthStart) {
+        // Same page continued from previous month: credit 0 if exact same page as last month baseline?
+        // Actually if student recited on p.604 (Surah 114 -> 113) they still did Jadeed this month: credit pg once in month.
+        mSet.add(pg);
+      }
+    } else {
+      const diff = pg - prevPage;
+      const absDiff = Math.abs(diff);
+
+      // Contiguous progression (including skipped days up to 20 pages, forward or reverse Juz order!)
+      if (absDiff <= 20) {
+        const step = diff > 0 ? 1 : -1;
+        for (let p = prevPage + step; step > 0 ? p <= pg : p >= pg; p += step) {
+          mSet.add(p);
+        }
+      } else {
+        // Large non-contiguous jump (e.g., finished Juz 30 p.582 -> jumped to Surah Al-Baqarah p.2)
+        // Credit just the new target page cleanly (never 580!)
+        mSet.add(pg);
+      }
+    }
+
+    prevPage = pg;
+  }
+
+  let total = 0;
+  for (const mk of monthKeys) {
+    const cnt = creditedPagesByMonth.get(mk).size;
+    byMonth[mk] = cnt;
+    total += cnt;
+  }
+
+  return { byMonth, total };
+}
+
+/**
+ * Working-day schedule helper (Mon–Sat default, Sunday off; future-ready for per-student scheduled_days).
+ */
+const DEFAULT_SCHEDULE_DAYS = new Set(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]);
+const JS_DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+export function getStudentScheduleSet(student) {
+  const raw = String(student?.scheduled_days || "").trim();
+  if (!raw) return DEFAULT_SCHEDULE_DAYS;
+  const parts = raw
+    .split(/[,\s]+/)
+    .map((s) => s.trim().slice(0, 3))
+    .map((s) => (s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : ""))
+    .filter((d) => JS_DAY_NAMES.includes(d));
+  return parts.length > 0 ? new Set(parts) : DEFAULT_SCHEDULE_DAYS;
+}
+
+export function isScheduledWorkingDay(isoDate, student = null) {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const jsDay = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  const dayName = JS_DAY_NAMES[jsDay];
+  const sched = getStudentScheduleSet(student);
+  return sched.has(dayName);
+}

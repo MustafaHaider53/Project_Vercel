@@ -1,0 +1,178 @@
+import { getPrimarySource } from "../_lib/config.js";
+import { requireAuth, readJsonBody } from "../_lib/auth.js";
+import {
+  supabaseSelect,
+  supabaseSelectAll,
+  supabaseInsert,
+  supabaseUpsert,
+  supabaseDelete,
+  nowPKT,
+  nowUtcIso,
+  logTeacherActivity,
+} from "../_lib/supabase.js";
+import { validateForwardJadeed } from "../_lib/quran.js";
+
+export default async function handler(req, res) {
+  const session = requireAuth(req, res);
+  if (!session) return;
+  const source = getPrimarySource();
+
+  // DELETE a single Jadeed entry by UUID (NEVER wipes other entries or triggers no_jadeed!)
+  if (req.method === "DELETE") {
+    try {
+      const id = String(req.query?.id || "").trim();
+      if (!id) return res.status(400).json({ error: "Jadeed entry id is required." });
+      await supabaseDelete(source, "jadeed_entries", { id });
+      return res.status(200).json({ ok: true, id });
+    } catch (err) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
+  if (req.method !== "POST") {
+    return res.status(405).json({ error: "Method not allowed" });
+  }
+
+  try {
+    const body = await readJsonBody(req);
+    const action = String(body.action || "add").trim();
+    const studentId = String(body.student_id || "").trim();
+    const activityDate = String(body.activity_date || nowPKT().iso).trim();
+    if (!studentId) return res.status(400).json({ error: "student_id is required." });
+
+    // Action: clear No Jadeed status for today
+    if (action === "clear_no_jadeed") {
+      await supabaseDelete(source, "jadeed_daily", {
+        student_id: studentId,
+        activity_date: activityDate,
+      });
+      return res.status(200).json({ ok: true, no_jadeed: false });
+    }
+
+    // Action: mark No Jadeed today with reasons
+    if (action === "no_jadeed") {
+      const reasons = body.reasons && typeof body.reasons === "object" ? body.reasons : {};
+      await supabaseUpsert(
+        source,
+        "jadeed_daily",
+        [
+          {
+            student_id: studentId,
+            activity_date: activityDate,
+            no_jadeed: true,
+            weak_hifz: Boolean(reasons.weak_hifz),
+            airab_mistakes: Boolean(reasons.airab_mistakes),
+            time_exceeded: Boolean(reasons.time_exceeded),
+            weak_murajat: Boolean(reasons.weak_murajat),
+            weak_juzulhali: Boolean(reasons.weak_juzulhali),
+            updated_at: nowUtcIso(),
+          },
+        ],
+        { onConflict: "student_id,activity_date", returning: "minimal" }
+      );
+      await logTeacherActivity(source, session, activityDate);
+      return res.status(200).json({ ok: true, no_jadeed: true, reasons });
+    }
+
+    // Action: add new Jadeed entry with STRICT Forward-Only Guard
+    const surahNumber = Number(body.surah_number);
+    const pageNumber = Number(body.page_number);
+    const ayahNumber = Number(body.ayah_number);
+    const adminOverride = Boolean(body.admin_override);
+    const isAdmin = session.role === "admin";
+
+    if (!Number.isFinite(surahNumber) || !Number.isFinite(pageNumber) || !Number.isFinite(ayahNumber)) {
+      return res.status(400).json({ error: "Surah, Page, and Ayah are required." });
+    }
+
+    // Fetch student's full Jadeed history & exact DB surah_id in parallel
+    const [historyEntries, surahRows] = await Promise.all([
+      supabaseSelectAll(source, "jadeed_entries", {
+        select: "id,activity_date,surah_id,page_number,ayah_number,created_at,surahs(number,name_en)",
+        student_id: `eq.${studentId}`,
+        order: "activity_date.asc,created_at.asc",
+      }),
+      supabaseSelect(source, "surahs", {
+        select: "id,number,name_en,name_ar",
+        number: `eq.${surahNumber}`,
+        limit: "1",
+      }),
+    ]);
+
+    const surahDb = surahRows[0];
+    if (!surahDb) return res.status(400).json({ error: `Surah #${surahNumber} not found in database.` });
+
+    const check = validateForwardJadeed({
+      newSurahNumber: surahNumber,
+      newPage: pageNumber,
+      newAyah: ayahNumber,
+      historyEntries,
+      isAdmin,
+      adminOverride,
+    });
+
+    if (!check.allowed) {
+      return res.status(400).json({
+        error: check.reason,
+        code: check.code || "BACKWARD_BLOCKED",
+        can_override: isAdmin,
+      });
+    }
+
+    // Insert single row cleanly (silent default volume='Kamil' satisfies NOT NULL & E-learning compatibility)
+    const inserted = await supabaseInsert(source, "jadeed_entries", [
+      {
+        student_id: studentId,
+        activity_date: activityDate,
+        surah_id: surahDb.id,
+        page_number: pageNumber,
+        ayah_number: ayahNumber,
+        volume: "Kamil",
+        teacher_id: session.teacher_id,
+        teacher_name: session.teacher_name,
+        created_at: nowUtcIso(),
+      },
+    ]);
+
+    // Ensure today's no_jadeed is cleared
+    await supabaseUpsert(
+      source,
+      "jadeed_daily",
+      [
+        {
+          student_id: studentId,
+          activity_date: activityDate,
+          no_jadeed: false,
+          weak_hifz: false,
+          airab_mistakes: false,
+          time_exceeded: false,
+          weak_murajat: false,
+          weak_juzulhali: false,
+          updated_at: nowUtcIso(),
+        },
+      ],
+      { onConflict: "student_id,activity_date", returning: "minimal" }
+    );
+
+    await logTeacherActivity(source, session, activityDate);
+
+    const row = inserted[0] || {};
+    return res.status(201).json({
+      ok: true,
+      overridden: Boolean(check.overridden),
+      entry: {
+        id: row.id,
+        activity_date: activityDate,
+        surah_id: surahDb.id,
+        surah_number: surahDb.number,
+        surah_name: surahDb.name_en,
+        surah_ar: surahDb.name_ar,
+        page_number: pageNumber,
+        ayah_number: ayahNumber,
+        teacher_name: session.teacher_name,
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+}

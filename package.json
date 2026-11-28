@@ -1,0 +1,14 @@
+{
+  "name": "project-vercel-amsb",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AMSB Ultra-Fast Mobile-First Hifz Teacher Portal & Collective 4-School Admin USR Portal (Vercel + Supabase)",
+  "scripts": {
+    "dev": "node dev_server.mjs",
+    "backup": "node scripts/backup_all_supabase.mjs"
+  },
+  "dependencies": {
+    "nodemailer": "^6.9.16"
+  }
+}

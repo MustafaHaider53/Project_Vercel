@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0E6B50" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="/styles.css" />
+  <title>AMSB Collective Admin USR Portal</title>
+</head>
+<body>
+  <div id="toast" class="toast"></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <span class="brand-title">AMSB Admin</span>
+        <span class="prog-pill">4-School USR</span>
+      </div>
+      <div class="top-actions">
+        <button id="openBackupBtn" class="btn-ghost-light" type="button">💾 Backup</button>
+        <button id="refreshBtn" class="btn-ghost-light" type="button">↻</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-shell wide">
+    <!-- Main 3-Tab Switcher (Default: Jadeed Pages!) -->
+    <div class="seg-tabs cols-3 no-print">
+      <button id="admTabJp" class="seg-tab active" type="button">📊 Jadeed Pages</button>
+      <button id="admTabUsr" class="seg-tab" type="button">🔍 Student USR</button>
+      <button id="admTabEmail" class="seg-tab" type="button">✉️ Email Log</button>
+    </div>
+
+    <div id="admWarnings" class="alert-box alert-warn hidden"></div>
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: COLLECTIVE JADEED PAGES REPORT (DEFAULT)                     -->
+    <!-- =================================================================== -->
+    <section id="panelJp">
+      <div class="kpi-grid cols-4">
+        <div class="kpi-card">
+          <div class="kpi-label">Students</div>
+          <div id="jpKpiStudents" class="kpi-val">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Pages</div>
+          <div id="jpKpiTotal" class="kpi-val">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Active</div>
+          <div id="jpKpiActive" class="kpi-val">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Avg / Student</div>
+          <div id="jpKpiAvg" class="kpi-val">—</div>
+        </div>
+      </div>
+
+      <div class="card no-print">
+        <input id="jpSearch" class="input" type="search" placeholder="Filter by student name, class, or ITS…" autocomplete="off" />
+
+        <div id="jpSchoolPills" class="sipara-row" style="margin-top:9px;"></div>
+
+        <div class="two-col" style="margin-top:6px;">
+          <select id="jpTeacherFilter" class="select" style="min-height:36px;padding:5px 8px;font-size:12.5px;">
+            <option value="">All Teachers</option>
+          </select>
+          <select id="jpSortSelect" class="select" style="min-height:36px;padding:5px 8px;font-size:12.5px;">
+            <option value="total_desc">Sort: Total Pages ↓</option>
+            <option value="curr_desc">Sort: Current Month ↓</option>
+            <option value="zero_first">Sort: 0 Pages First</option>
+            <option value="name_asc">Sort: Name A–Z</option>
+          </select>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;">
+          <div class="sipara-row" style="margin:0;">
+            <button type="button" class="chip active" data-jp-months="3">3 Months</button>
+            <button type="button" class="chip" data-jp-months="6">6 Months</button>
+          </div>
+          <span id="jpCountBadge" class="small muted">Loading…</span>
+        </div>
+      </div>
+
+      <div class="card" style="padding:8px 6px;">
+        <div id="jpTableWrap">
+          <div class="muted small" style="padding:20px;text-align:center;">Loading 4-school Jadeed Pages…</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: STUDENT USR (3-IN-1 MONTHLY REPORT)                          -->
+    <!-- =================================================================== -->
+    <section id="panelUsr" class="hidden">
+      <div class="card no-print">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="usrBackBtn" class="btn btn-subtle btn-sm hidden" type="button">← Back</button>
+          <input id="usrSearch" class="input" type="search" placeholder="Search any student by name, class, or ITS…" autocomplete="off" />
+        </div>
+        <div id="usrSearchResults" class="student-list hidden" style="max-height:260px;"></div>
+        <div id="usrRecentsWrap" class="hidden" style="margin-top:8px;">
+          <div class="small muted" style="font-weight:700;margin-bottom:4px;">RECENT</div>
+          <div id="usrRecentsChips" class="sipara-row"></div>
+        </div>
+      </div>
+
+      <div id="usrDetailWrap" class="hidden">
+        <!-- Student Header Banner (Compact — Jadeed KPI + Program + Class) -->
+        <div class="card" style="border:1.5px solid var(--gold);">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+            <div style="min-width:0;">
+              <div id="usrStName" style="font-size:16px;font-weight:800;color:var(--ink);">—</div>
+              <div id="usrStBadges" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px;"></div>
+            </div>
+            <div style="text-align:right;flex-shrink:0;">
+              <div class="kpi-label">Jadeed</div>
+              <div id="usrJadeedKpi" style="font-size:20px;font-weight:800;color:var(--emerald);">0</div>
+            </div>
+          </div>
+
+          <!-- Month Navigation & Print -->
+          <div class="no-print" style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+            <button id="usrPrevMonth" class="btn btn-subtle btn-sm" type="button">‹ Prev</button>
+            <strong id="usrMonthLabel" style="color:var(--emerald);font-size:13.5px;">—</strong>
+            <button id="usrNextMonth" class="btn btn-subtle btn-sm" type="button">Next ›</button>
+          </div>
+          <div class="no-print" style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:8px;">
+            <span id="usrAttNote" class="small muted"></span>
+            <button id="usrPrintBtn" class="btn btn-outline btn-sm" type="button">🖨️ Print A4</button>
+          </div>
+        </div>
+
+        <div class="card" style="padding:8px 6px;">
+          <div id="usrTableWrap"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: COLLECTIVE DAILY EMAIL & ACTIVITY LOG (NEW!)                 -->
+    <!-- =================================================================== -->
+    <section id="panelEmail" class="hidden">
+      <div class="kpi-grid cols-4">
+        <div class="kpi-card">
+          <div class="kpi-label">Total</div>
+          <div id="emKpiTotal" class="kpi-val">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Present</div>
+          <div id="emKpiPresent" class="kpi-val">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Absent</div>
+          <div id="emKpiAbsent" class="kpi-val" style="color:var(--danger);">—</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Emails Sent</div>
+          <div id="emKpiSent" class="kpi-val">—</div>
+        </div>
+      </div>
+
+      <div class="card no-print">
+        <div class="two-col">
+          <div class="field" style="margin-bottom:6px;">
+            <label for="emDate">Activity Date</label>
+            <input id="emDate" class="input" type="date" style="min-height:38px;padding:6px 8px;" />
+          </div>
+          <div class="field" style="margin-bottom:6px;">
+            <label for="emStatusFilter">Status Filter</label>
+            <select id="emStatusFilter" class="select" style="min-height:38px;padding:6px 8px;font-size:12.5px;">
+              <option value="all">All Students</option>
+              <option value="unsent">Unsent Only</option>
+              <option value="absent">Absent Only</option>
+              <option value="present">Present Only</option>
+              <option value="sent">Sent Only</option>
+              <option value="no_email">Missing Email</option>
+            </select>
+          </div>
+        </div>
+
+        <input id="emSearch" class="input" type="search" placeholder="Search name, class, or teacher…" autocomplete="off" />
+        <div id="emSchoolPills" class="sipara-row" style="margin-top:8px;"></div>
+
+        <button id="sendAllUnsentBtn" class="btn btn-primary btn-block" type="button" style="margin-top:8px;">⚡ Send All Unsent (0)</button>
+        <div id="batchProgressWrap" class="hidden" style="margin-top:8px;">
+          <div id="batchProgressText" class="small muted"></div>
+          <div class="progress-track"><div id="batchProgressFill" class="progress-fill" style="width:0%"></div></div>
+        </div>
+      </div>
+
+      <div id="emCardsList"></div>
+    </section>
+  </main>
+
+  <!-- 1-Click Full-DB Backup Modal -->
+  <div id="backupModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="card-header">
+        <h3 class="card-title">💾 Download Full DB Backup</h3>
+        <button id="closeBackupBtn" class="btn btn-subtle btn-sm" type="button">✕</button>
+      </div>
+      <p class="small muted" style="margin-top:0;">
+        Exports <b>all 12 tables</b> (paginated — zero 1,000-row limit) as a clean <code>.json</code> archive for your laptop or Google Drive before yearly reset.
+      </p>
+      <div id="backupProgramBtns" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/admin.js"></script>
+</body>
+</html>

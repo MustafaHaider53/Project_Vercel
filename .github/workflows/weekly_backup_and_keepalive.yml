@@ -1,0 +1,47 @@
+name: Weekly Supabase Backup & Keep-Alive
+
+on:
+  schedule:
+    # Keep-alive every 3 days at 03:00 UTC (08:00 AM PKT) so Free Supabase never pauses during holidays
+    - cron: "0 3 */3 * *"
+    # Full paginated backup every Sunday at 21:00 UTC (02:00 AM Monday PKT)
+    - cron: "0 21 * * 0"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Run mode: backup or keepalive"
+        required: true
+        default: "backup"
+        type: choice
+        options:
+          - backup
+          - keepalive
+
+jobs:
+  run-maintenance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run Keep-Alive or Full Backup
+        env:
+          SUPABASE_SOURCES_JSON: ${{ secrets.SUPABASE_SOURCES_JSON }}
+        run: |
+          if [ "${{ github.event.inputs.mode }}" = "keepalive" ] || ([ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "0 3 */3 * *" ]); then
+            node scripts/backup_all_supabase.mjs --keepalive-only
+          else
+            node scripts/backup_all_supabase.mjs
+          fi
+
+      - name: Upload Weekly Backup Artifact (90-day retention)
+        if: always() && (github.event.inputs.mode == 'backup' || github.event.schedule == '0 21 * * 0')
+        uses: actions/upload-artifact@v4
+        with:
+          name: amsb-supabase-backup-${{ github.run_id }}
+          path: backups/
+          retention-days: 90
+          if-no-files-found: ignore

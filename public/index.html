@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0E6B50" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="/styles.css" />
+  <title>Project Vercel — AMSB Hifz</title>
+</head>
+<body>
+  <div id="tapPulse" class="tap-pulse"></div>
+  <div id="toast" class="toast"></div>
+
+  <!-- Top Brand Header -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <span class="brand-title">AMSB</span>
+        <span id="progPill" class="prog-pill">Hifz</span>
+        <span id="teacherChip" class="teacher-chip hidden"></span>
+      </div>
+      <div class="top-actions">
+        <a id="adminLinkBtn" href="/admin.html" class="btn-ghost-light hidden" style="text-decoration:none;">📊 USR</a>
+        <button id="logoutBtn" class="btn-ghost-light hidden" type="button">Exit</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <!-- Loading State -->
+    <section id="viewLoading" class="card" style="text-align:center;padding:30px 16px;">
+      <div style="font-size:26px;">📖</div>
+      <div style="font-weight:700;color:var(--emerald);margin-top:6px;">Loading AMSB Hifz…</div>
+    </section>
+
+    <!-- Login View -->
+    <section id="viewLogin" class="card hidden" style="max-width:420px;margin:28px auto 0;">
+      <div style="text-align:center;margin-bottom:14px;">
+        <div style="font-size:28px;">🕌</div>
+        <h2 style="margin:4px 0 2px;color:var(--emerald);font-size:18px;">Teacher Sign In</h2>
+        <div id="loginSubtitle" class="small muted">Al Madrasa-tus-Saifiyah-tul-Burhaniyah</div>
+      </div>
+      <form id="loginForm">
+        <div class="field">
+          <label for="loginUser">Username</label>
+          <input id="loginUser" class="input" type="text" autocomplete="username" placeholder="e.g. zahra or burooj" required />
+        </div>
+        <div class="field">
+          <label for="loginPass">Password</label>
+          <input id="loginPass" class="input" type="password" autocomplete="current-password" placeholder="Password" required />
+        </div>
+        <div id="loginError" class="alert-box alert-error hidden"></div>
+        <button id="loginSubmitBtn" class="btn btn-primary btn-block" type="submit">Sign In</button>
+      </form>
+    </section>
+
+    <!-- Student Picker View -->
+    <section id="viewPicker" class="hidden">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">👤 Select Student</h2>
+          <button id="openAddStudentBtn" class="btn btn-subtle btn-sm" type="button">+ Add</button>
+        </div>
+        <input id="studentSearch" class="input" type="search" placeholder="Search by name, class, or ITS…" autocomplete="off" />
+        <div id="recentStudentsWrap" class="hidden" style="margin-top:9px;">
+          <div class="small muted" style="font-weight:700;margin-bottom:5px;">RECENT</div>
+          <div id="recentStudentsChips" class="sipara-row"></div>
+        </div>
+        <div id="studentCountNote" class="small muted" style="margin-top:8px;"></div>
+        <div id="studentList" class="student-list"></div>
+      </div>
+    </section>
+
+    <!-- Active Student Workspace -->
+    <section id="viewStudent" class="hidden">
+      <!-- Sticky Student Summary Bar -->
+      <div class="student-bar">
+        <div class="student-bar-top">
+          <div style="min-width:0;flex:1;">
+            <div id="activeStudentName" class="student-bar-name">—</div>
+            <div id="activeStudentMeta" class="student-bar-meta"></div>
+          </div>
+          <button id="switchStudentBtn" class="btn btn-outline btn-sm" type="button">⇄ Switch</button>
+        </div>
+
+        <!-- Clean 2-Tab Toggle -->
+        <div class="seg-tabs">
+          <button id="tabTasmee" class="seg-tab active" type="button">📖 Today's Tasmee</button>
+          <button id="tabTakhteet" class="seg-tab" type="button">📅 Monthly Takhteet</button>
+        </div>
+
+        <!-- Previous Homework Strip -->
+        <div id="prevHwStrip" class="prev-hw-strip hidden"></div>
+      </div>
+
+      <!-- TAB 1: ULTRA-FAST SINGLE-SCROLL TODAY'S TASMEE -->
+      <div id="panelTasmee">
+        <!-- Quick Jump Pills -->
+        <div class="jump-pills">
+          <button class="jump-pill" type="button" data-jump="#cardMurajat">📖 Murajat</button>
+          <button class="jump-pill" type="button" data-jump="#cardJuzulhali">📑 Juz'Hali</button>
+          <button class="jump-pill" type="button" data-jump="#cardJadeed">✨ Jadeed</button>
+          <button class="jump-pill" type="button" data-jump="#cardHomework">📋 HW</button>
+        </div>
+
+        <!-- 1. MURAJAT CARD -->
+        <div id="cardMurajat" class="card">
+          <div class="card-header">
+            <h3 class="card-title">1. 📖 Murajat</h3>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span id="mrSaveBadge" class="save-badge idle">Ready</span>
+              <button id="addMurajatBtn" class="btn btn-subtle btn-sm" type="button">+ Sipara</button>
+            </div>
+          </div>
+          <div id="murajatList"></div>
+        </div>
+
+        <!-- 2. JUZ'UL HALI CARD -->
+        <div id="cardJuzulhali" class="card">
+          <div class="card-header">
+            <h3 class="card-title">2. 📑 Juz'ul Hali</h3>
+            <span id="jhSaveBadge" class="save-badge idle">Ready</span>
+          </div>
+          <div id="juzulhaliBody"></div>
+        </div>
+
+        <!-- 3. JADEED CARD (No Volume, No Timer, Strict Forward-Only Guard) -->
+        <div id="cardJadeed" class="card">
+          <div class="card-header">
+            <h3 class="card-title">3. ✨ Jadeed</h3>
+            <span id="jdSaveBadge" class="save-badge idle">Ready</span>
+          </div>
+
+          <div id="jdTargetPill" class="target-pill hidden"></div>
+          <div id="jdLatestInfo" class="small muted" style="margin-bottom:8px;"></div>
+          <div id="jdTodayList"></div>
+          <div id="jdNoJadeedBanner" class="hidden"></div>
+
+          <div id="jdFormWrap">
+            <div class="field">
+              <label for="jdSurahSelect">Surah</label>
+              <select id="jdSurahSelect" class="select"></select>
+            </div>
+            <div class="two-col">
+              <div class="field">
+                <label for="jdPageSelect">Mushaf Page</label>
+                <select id="jdPageSelect" class="select"></select>
+              </div>
+              <div class="field">
+                <label for="jdAyahSelect">Ayah</label>
+                <select id="jdAyahSelect" class="select"></select>
+              </div>
+            </div>
+
+            <div id="jdGuardAlert" class="alert-box alert-error hidden"></div>
+
+            <label id="jdAdminOverrideWrap" class="hidden" style="display:flex;align-items:center;gap:8px;margin:6px 0 10px;font-size:12.5px;font-weight:700;color:var(--warn);">
+              <input id="jdAdminOverride" type="checkbox" style="width:18px;height:18px;" />
+              🔓 Admin (Burooj) Override — Allow Backward Entry
+            </label>
+
+            <div style="display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:4px;">
+              <button id="saveJadeedBtn" class="btn btn-primary" type="button">+ Save Jadeed</button>
+              <button id="toggleNoJadeedBtn" class="btn btn-subtle" type="button">No Jadeed ▾</button>
+            </div>
+
+            <!-- Collapsible No Jadeed Reasons -->
+            <div id="noJadeedDrawer" class="mistakes-drawer hidden">
+              <div class="small muted" style="font-weight:700;margin-bottom:6px;">Select Reason(s) for No Jadeed Today:</div>
+              <div id="noJadeedReasonChips" class="sipara-row"></div>
+              <button id="confirmNoJadeedBtn" class="btn btn-danger-soft btn-block btn-sm" type="button">Mark No Jadeed Today</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. HOMEWORK & SEND DAILY EMAIL CARD -->
+        <div id="cardHomework" class="card">
+          <div class="card-header">
+            <h3 class="card-title">4. 📋 Homework for Tomorrow</h3>
+            <span id="hwSaveBadge" class="save-badge idle">Ready</span>
+          </div>
+          <div class="field">
+            <label for="hwMurajat">Murajat Homework</label>
+            <input id="hwMurajat" class="input" type="text" placeholder="e.g. Sipara 28" />
+          </div>
+          <div class="field">
+            <label for="hwJuzulhali">Juz'ul Hali Homework</label>
+            <input id="hwJuzulhali" class="input" type="text" placeholder="e.g. 3 Pages" />
+          </div>
+          <div class="field">
+            <label for="hwJadeed">Jadeed Homework</label>
+            <input id="hwJadeed" class="input" type="text" placeholder="e.g. Al-Qalam Page 567" />
+          </div>
+          <div id="hwEmailStatus" class="small muted" style="margin-bottom:8px;"></div>
+          <button id="saveAndEmailBtn" class="btn btn-primary btn-block" type="button">💾 Save & ✉️ Send Daily Email</button>
+          <button id="saveHwOnlyBtn" class="btn btn-subtle btn-block btn-sm" type="button" style="margin-top:7px;">Save Homework Only</button>
+        </div>
+      </div>
+
+      <!-- TAB 2: MOBILE-FIRST MONTHLY TAKHTEET (1-Month Jadeed Planner) -->
+      <div id="panelTakhteet" class="hidden">
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">📅 Monthly Takhteet</h3>
+            <span id="planLockBadge" class="save-badge idle">Draft</span>
+          </div>
+
+          <!-- Month / Year Picker -->
+          <div class="two-col">
+            <div class="field">
+              <label for="planMonth">Month</label>
+              <select id="planMonth" class="select"></select>
+            </div>
+            <div class="field">
+              <label for="planYear">Year</label>
+              <select id="planYear" class="select"></select>
+            </div>
+          </div>
+
+          <!-- 2x2 Progress Dashboard -->
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">Days Recited</div>
+              <div id="planKpiDays" class="kpi-val">0 / 0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Completion</div>
+              <div id="planKpiPct" class="kpi-val">0%</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Planned End</div>
+              <div id="planKpiEnd" class="kpi-val" style="font-size:13.5px;">—</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Actual Latest</div>
+              <div id="planKpiActual" class="kpi-val" style="font-size:13.5px;">—</div>
+            </div>
+          </div>
+          <div class="progress-track"><div id="planProgressFill" class="progress-fill" style="width:0%"></div></div>
+        </div>
+
+        <!-- Generator Settings (Hidden when Locked) -->
+        <div id="planSettingsCard" class="card">
+          <div class="card-header">
+            <h3 class="card-title">⚙️ Pace Settings</h3>
+          </div>
+          <div class="field">
+            <label>Daily Jadeed Pace</label>
+            <div id="pacePresetChips" class="sipara-row">
+              <button type="button" class="chip" data-pace-mode="pages" data-pace-val="1">1 Page</button>
+              <button type="button" class="chip active" data-pace-mode="pages" data-pace-val="0.5">½ Page</button>
+              <button type="button" class="chip" data-pace-mode="pages" data-pace-val="0.25">¼ Page</button>
+              <button type="button" class="chip" data-pace-mode="ayahs" data-pace-val="5">Custom Ayahs</button>
+            </div>
+          </div>
+          <div id="customAyahsWrap" class="field hidden">
+            <label for="planCustomAyahs">Ayahs Per Day</label>
+            <input id="planCustomAyahs" class="input" type="number" min="1" max="100" value="5" />
+          </div>
+          <div class="field">
+            <label for="planStartSurah">Start Surah</label>
+            <select id="planStartSurah" class="select"></select>
+          </div>
+          <div class="two-col">
+            <div class="field">
+              <label for="planStartAyah">Start Ayah</label>
+              <input id="planStartAyah" class="input" type="number" min="1" value="1" />
+            </div>
+            <div class="field">
+              <label for="planDirection">Order</label>
+              <select id="planDirection" class="select">
+                <option value="reverse">Reverse (114 → 1)</option>
+                <option value="forward">Forward (1 → 114)</option>
+              </select>
+            </div>
+          </div>
+          <button id="generatePlanBtn" class="btn btn-gold btn-block" type="button">⚡ Generate Month Plan</button>
+        </div>
+
+        <!-- Action Bar: Lock / Unlock / Email / Print -->
+        <div class="card no-print">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <button id="lockPlanBtn" class="btn btn-primary" type="button">🔒 Lock Plan</button>
+            <button id="unlockPlanBtn" class="btn btn-danger-soft hidden" type="button">🔓 Unlock Plan</button>
+            <button id="emailPlanBtn" class="btn btn-outline" type="button">✉️ Email Plan</button>
+          </div>
+          <button id="printPlanBtn" class="btn btn-subtle btn-block btn-sm" type="button" style="margin-top:8px;">🖨️ Print / Save PDF</button>
+        </div>
+
+        <!-- Vertical Mobile Day Cards (ZERO horizontal scroll!) -->
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">📆 Daily Schedule</h3>
+            <span class="small muted">Tap ✔ to skip holiday</span>
+          </div>
+          <div id="planDaysList"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Add Student Modal -->
+  <div id="addStudentModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="card-header">
+        <h3 class="card-title">+ Add New Student</h3>
+        <button id="closeAddStudentBtn" class="btn btn-subtle btn-sm" type="button">✕</button>
+      </div>
+      <form id="addStudentForm">
+        <div class="field">
+          <label for="newStName">Full Name *</label>
+          <input id="newStName" class="input" type="text" required placeholder="Student full name" />
+        </div>
+        <div class="two-col">
+          <div class="field">
+            <label for="newStClass">Class</label>
+            <input id="newStClass" class="input" type="text" placeholder="e.g. Class 3-A" />
+          </div>
+          <div class="field">
+            <label for="newStIts">8-Digit ITS</label>
+            <input id="newStIts" class="input" type="text" inputmode="numeric" maxlength="8" placeholder="40193269" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="newStEmail">Parent Email</label>
+          <input id="newStEmail" class="input" type="email" placeholder="parent@gmail.com" />
+        </div>
+        <div id="addStudentErr" class="alert-box alert-error hidden"></div>
+        <button id="addStudentSubmitBtn" class="btn btn-primary btn-block" type="submit">Add Student</button>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="/teacher.js"></script>
+</body>
+</html>
