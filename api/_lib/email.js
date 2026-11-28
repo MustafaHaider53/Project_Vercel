@@ -314,7 +314,11 @@ export async function sendHtmlEmail({ to, subject, html }) {
       html,
     });
   } catch (err) {
-    const hint = ` [SMTP user=${cfg.user}, passLen=${cfg.pass.length}, starts=${cfg.pass.slice(0, 2)}..]`;
+    const masked =
+      cfg.pass.length >= 4
+        ? `${cfg.pass.slice(0, 2)}***${cfg.pass.slice(-2)}`
+        : "***";
+    const hint = ` [SMTP user=${cfg.user} (${cfg.userSource}), pass=${masked} len=${cfg.pass.length} (${cfg.passSource}), host=${cfg.host}:${cfg.port}]`;
     throw new Error(`${err.message}${hint}`);
   }
 

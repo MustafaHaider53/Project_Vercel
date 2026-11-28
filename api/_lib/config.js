@@ -22,11 +22,13 @@ function normalizeSource(s, idx = 0) {
  * Builds a merged env map from process.env PLUS any multi-line KEY=VALUE block
  * pasted into a single Vercel env var (e.g., APP_CONFIG, SUPABASE_SOURCES_JSON, etc.).
  */
-function getMergedEnv() {
+function getMergedEnvWithMeta() {
   const fromBlocks = {};
-  for (const [, rawVal] of Object.entries(process.env)) {
+  const keySources = {};
+
+  for (const [envName, rawVal] of Object.entries(process.env)) {
     if (typeof rawVal !== "string") continue;
-    if (!rawVal.includes("\n") || !rawVal.includes("=")) continue;
+    if (!/[\r\n]/.test(rawVal) || !rawVal.includes("=")) continue;
     if (
       !rawVal.includes("SUPABASE_URL=") &&
       !rawVal.includes("SUPABASE_KEY=") &&
@@ -34,25 +36,34 @@ function getMergedEnv() {
     ) {
       continue;
     }
-    for (const line of rawVal.split(/\r?\n/)) {
+    for (const line of rawVal.split(/\r?\n|\r/)) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith("#")) continue;
       const eq = trimmed.indexOf("=");
       if (eq <= 0) continue;
       const k = trimmed.slice(0, eq).trim();
       const v = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
-      if (k && v) fromBlocks[k] = v;
+      if (k && v) {
+        fromBlocks[k] = v;
+        keySources[k] = `block:${envName}`;
+      }
     }
   }
   // Explicit single-key Vercel env vars ALWAYS take priority over values inside APP_CONFIG!
   const merged = { ...fromBlocks };
   for (const [k, v] of Object.entries(process.env)) {
     if (typeof v !== "string") continue;
-    // Skip multi-line blob containers themselves if they collide with a real key (e.g. SUPABASE_URL)
-    if (v.includes("\n") && v.includes("=")) continue;
-    if (v.trim()) merged[k] = v;
+    if (/[\r\n]/.test(v) && v.includes("=")) continue;
+    if (v.trim()) {
+      merged[k] = v;
+      keySources[k] = `direct:${k}`;
+    }
   }
-  return merged;
+  return { merged, keySources };
+}
+
+function getMergedEnv() {
+  return getMergedEnvWithMeta().merged;
 }
 
 /**
@@ -172,13 +183,17 @@ export function getSourceById(sourceId) {
 }
 
 export function getEmailConfig() {
-  const env = getMergedEnv();
+  const { merged: env, keySources } = getMergedEnvWithMeta();
+  // Strip any stray invisible/zero-width chars or spaces from Gmail App Password
+  const rawPass = env.SENDER_PASSWORD || "";
+  const cleanPass = rawPass.replace(/[\s\u200B-\u200D\uFEFF]/g, "");
   return {
     host: (env.SMTP_SERVER || "smtp.gmail.com").trim(),
     port: parseInt(env.SMTP_PORT || "465", 10) || 465,
-    user: (env.SENDER_EMAIL || "").trim(),
-    // Strip all spaces from Gmail 16-char App Passwords automatically
-    pass: (env.SENDER_PASSWORD || "").replace(/\s+/g, ""),
+    user: (env.SENDER_EMAIL || "").replace(/[\s\u200B-\u200D\uFEFF]/g, ""),
+    pass: cleanPass,
+    userSource: keySources.SENDER_EMAIL || "unset",
+    passSource: keySources.SENDER_PASSWORD || "unset",
   };
 }
 

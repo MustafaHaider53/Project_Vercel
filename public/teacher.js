@@ -84,7 +84,7 @@ function showToast(msg, type = "ok") {
   el.textContent = msg;
   el.className = `toast show ${type}`;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+  toastTimer = setTimeout(() => el.classList.remove("show"), type === "err" ? 9000 : 2800);
 }
 
 let audioCtx = null;
@@ -1124,6 +1124,7 @@ $("saveAndEmailBtn").addEventListener("click", async () => {
     $("hwEmailStatus").innerHTML = `<span class="badge badge-sent">✓ ${esc(res.message)}</span>`;
     showToast(res.message);
   } catch (err) {
+    $("hwEmailStatus").innerHTML = `<div class="alert-box alert-error" style="word-break:break-word;">${esc(err.message)}</div>`;
     showToast(err.message, "err");
   } finally {
     btn.disabled = false;
@@ -1504,6 +1505,8 @@ $("unlockPlanBtn").addEventListener("click", async () => {
 
 $("emailPlanBtn").addEventListener("click", async () => {
   const btn = $("emailPlanBtn");
+  const errBox = $("planEmailErr");
+  errBox.classList.add("hidden");
   btn.disabled = true;
   btn.textContent = "Sending…";
   try {
@@ -1519,6 +1522,8 @@ $("emailPlanBtn").addEventListener("click", async () => {
     });
     showToast(`Plan emailed to ${res.to} ✓`);
   } catch (err) {
+    errBox.textContent = err.message;
+    errBox.classList.remove("hidden");
     showToast(err.message, "err");
   } finally {
     btn.disabled = false;
