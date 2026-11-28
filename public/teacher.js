@@ -188,7 +188,7 @@ async function boot() {
     if (state.meta.program_color) {
       $("progPill").style.background = state.meta.program_color;
     }
-    $("loginSubtitle").textContent = `AMSB · ${state.meta.program_name || "Hifz Program"}`;
+    $("loginSubtitle").textContent = `MSB · ${state.meta.program_name || "Hifz Program"}`;
 
     if (!me.authenticated) {
       showView("login");
@@ -214,9 +214,6 @@ async function onAuthenticated() {
   $("teacherChip").textContent = `👨‍🏫 ${state.user.teacher_name}`;
   $("teacherChip").classList.remove("hidden");
   $("logoutBtn").classList.remove("hidden");
-  if (state.user.role === "admin") {
-    $("adminLinkBtn").classList.remove("hidden");
-  }
   initWakeLock();
 
   // Load bootstrap + quran_metadata.json in parallel
@@ -268,7 +265,6 @@ $("logoutBtn").addEventListener("click", async () => {
   state.activeStudent = null;
   $("teacherChip").classList.add("hidden");
   $("logoutBtn").classList.add("hidden");
-  $("adminLinkBtn").classList.add("hidden");
   showView("login");
 });
 
@@ -540,26 +536,29 @@ function buildMistakesDrawerHtml(prefix, idx, toggles, isOpen) {
 // 1. MURAJAT RENDER & INSTANT SAVE
 // ============================================================================
 function renderMurajatCards() {
-  const recent = state.dayData?.recent_siparas || [30, 29, 28];
+  const quickSiparas = [30, 29, 28, 27, 26];
   const marksVals = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0];
 
   $("murajatList").innerHTML = state.murajatCards
     .map((card, idx) => {
-      const quickSiparas = Array.from(new Set([card.sipara, ...recent])).slice(0, 4);
-      const siparaOptions = Array.from({ length: 30 }, (_, i) => i + 1)
-        .map((n) => `<option value="${n}" ${card.sipara === n ? "selected" : ""}>Sipara ${n}</option>`)
-        .join("");
+      const isOtherSipara = !quickSiparas.includes(card.sipara);
+      const otherOptions = [
+        `<option value="" ${!isOtherSipara ? "selected" : ""}>Other Sipara (25–1)…</option>`,
+        ...Array.from({ length: 25 }, (_, i) => 25 - i).map(
+          (n) => `<option value="${n}" ${card.sipara === n ? "selected" : ""}>Sipara ${n}</option>`
+        ),
+      ].join("");
 
       return `
         <div style="${idx > 0 ? "margin-top:12px;padding-top:12px;border-top:1.5px dashed var(--border);" : ""}">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;">
-            <span class="small muted" style="font-weight:700;">SIPARA ${state.murajatCards.length > 1 ? `#${idx + 1}` : ""}</span>
+            <span class="small muted" style="font-weight:700;">SIPARA ${state.murajatCards.length > 1 ? `#${idx + 1}` : ""}${isOtherSipara ? ` · <b style="color:var(--emerald);">Sipara ${card.sipara}</b>` : ""}</span>
             ${card.session_id ? `<button type="button" class="btn btn-danger-soft btn-sm" data-del-mr="${idx}" style="min-height:28px;padding:2px 8px;font-size:11px;">🗑️ Remove</button>` : ""}
           </div>
-          <div class="sipara-row">
-            ${quickSiparas.map((n) => `<button type="button" class="chip ${card.sipara === n ? "active" : ""}" data-mr-sipara="${idx}:${n}">Sip ${n}</button>`).join("")}
-            <select class="select" data-mr-sipara-sel="${idx}" style="width:auto;min-height:36px;padding:4px 8px;font-size:12.5px;">${siparaOptions}</select>
+          <div class="pages-grid" style="margin-top:0;margin-bottom:8px;">
+            ${quickSiparas.map((n) => `<button type="button" class="pill-btn ${card.sipara === n ? "active" : ""}" data-mr-sipara="${idx}:${n}">${n}</button>`).join("")}
           </div>
+          <select class="select" data-mr-sipara-sel="${idx}" style="min-height:36px;padding:5px 9px;font-size:12.5px;margin-bottom:6px;">${otherOptions}</select>
           <div class="small muted" style="font-weight:700;margin-top:6px;">MARKS (1 TAP)</div>
           <div class="marks-grid">
             ${marksVals
@@ -804,8 +803,10 @@ document.addEventListener("click", async (e) => {
 document.addEventListener("change", (e) => {
   const sel = e.target.closest("[data-mr-sipara-sel]");
   if (sel) {
+    const val = Number(sel.value);
+    if (!val || val < 1 || val > 30) return;
     const idx = Number(sel.dataset.mrSiparaSel);
-    state.murajatCards[idx].sipara = Number(sel.value);
+    state.murajatCards[idx].sipara = val;
     renderMurajatCards();
     if (state.murajatCards[idx].session_id || state.murajatCards[idx].marks !== null) {
       saveMurajatCard(idx);

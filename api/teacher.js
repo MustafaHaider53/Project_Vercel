@@ -24,3 +24,4 @@ export default async function handler(req, res) {
   if (!fn) return res.status(404).json({ error: `Unknown teacher route: ${action}` });
   return fn(req, res);
 }
+

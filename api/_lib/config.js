@@ -57,8 +57,8 @@ export function getPrimarySource() {
   if (url && key && url.startsWith("http")) {
     return {
       id: (env.PROGRAM_ID || "main").trim(),
-      label: (env.PROGRAM_NAME || "AMSB Hifz").trim(),
-      short: (env.PROGRAM_NAME || "AMSB").trim(),
+      label: (env.PROGRAM_NAME || "MSB Hifz").trim(),
+      short: (env.PROGRAM_NAME || "MSB").trim(),
       color: (env.PROGRAM_COLOR || "#0E6B50").trim(),
       url,
       key,

@@ -14,3 +14,4 @@ export default async function handler(req, res) {
   if (!fn) return res.status(404).json({ error: `Unknown auth route: ${action}` });
   return fn(req, res);
 }
+
