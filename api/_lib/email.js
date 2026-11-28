@@ -306,12 +306,17 @@ export async function sendHtmlEmail({ to, subject, html }) {
     socketTimeout: 15000,
   });
 
-  await transporter.sendMail({
-    from: cfg.user,
-    to: recipient,
-    subject,
-    html,
-  });
+  try {
+    await transporter.sendMail({
+      from: cfg.user,
+      to: recipient,
+      subject,
+      html,
+    });
+  } catch (err) {
+    const hint = ` [SMTP user=${cfg.user}, passLen=${cfg.pass.length}, starts=${cfg.pass.slice(0, 2)}..]`;
+    throw new Error(`${err.message}${hint}`);
+  }
 
   return { ok: true, to: recipient };
 }

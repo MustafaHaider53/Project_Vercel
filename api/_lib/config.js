@@ -23,7 +23,7 @@ function normalizeSource(s, idx = 0) {
  * pasted into a single Vercel env var (e.g., APP_CONFIG, SUPABASE_SOURCES_JSON, etc.).
  */
 function getMergedEnv() {
-  const merged = { ...process.env };
+  const fromBlocks = {};
   for (const [, rawVal] of Object.entries(process.env)) {
     if (typeof rawVal !== "string") continue;
     if (!rawVal.includes("\n") || !rawVal.includes("=")) continue;
@@ -41,8 +41,16 @@ function getMergedEnv() {
       if (eq <= 0) continue;
       const k = trimmed.slice(0, eq).trim();
       const v = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
-      if (k && v) merged[k] = v;
+      if (k && v) fromBlocks[k] = v;
     }
+  }
+  // Explicit single-key Vercel env vars ALWAYS take priority over values inside APP_CONFIG!
+  const merged = { ...fromBlocks };
+  for (const [k, v] of Object.entries(process.env)) {
+    if (typeof v !== "string") continue;
+    // Skip multi-line blob containers themselves if they collide with a real key (e.g. SUPABASE_URL)
+    if (v.includes("\n") && v.includes("=")) continue;
+    if (v.trim()) merged[k] = v;
   }
   return merged;
 }
@@ -169,7 +177,8 @@ export function getEmailConfig() {
     host: (env.SMTP_SERVER || "smtp.gmail.com").trim(),
     port: parseInt(env.SMTP_PORT || "465", 10) || 465,
     user: (env.SENDER_EMAIL || "").trim(),
-    pass: (env.SENDER_PASSWORD || "").trim(),
+    // Strip all spaces from Gmail 16-char App Passwords automatically
+    pass: (env.SENDER_PASSWORD || "").replace(/\s+/g, ""),
   };
 }
 
