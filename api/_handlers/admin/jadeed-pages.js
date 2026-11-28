@@ -71,8 +71,8 @@ export default async function handler(req, res) {
   const monthKeys = months.map((m) => m.key);
   const oldest = months[0];
   const newest = months[months.length - 1];
-  // Fetch 1 extra prior month for accurate baseline delta at the start of oldest month
-  const baselineStart = shiftMonth(oldest.year, oldest.month, -2);
+  // Fetch 1 prior month for baseline delta at the start of oldest month
+  const baselineStart = shiftMonth(oldest.year, oldest.month, -1);
   const fromDate = `${baselineStart.year}-${pad2(baselineStart.month)}-01`;
   const toDate = `${newest.year}-${pad2(newest.month)}-${pad2(daysInMonth(newest.year, newest.month))}`;
   const dateFilter = `(activity_date.gte.${fromDate},activity_date.lte.${toDate})`;
@@ -185,6 +185,12 @@ export default async function handler(req, res) {
   });
 
   const teachers = Array.from(teacherSet).sort((a, b) => a.localeCompare(b));
+
+  if (!req.query?.refresh) {
+    res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=120");
+  } else {
+    res.setHeader("Cache-Control", "no-store");
+  }
 
   return res.status(200).json({
     today: today.iso,

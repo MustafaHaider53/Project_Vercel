@@ -22,11 +22,14 @@ const state = {
   jpSourceFilter: "all",
   jpTeacherFilter: "",
   jpSort: "total",
+  jpLimit: 100,
+  jpFiltered: [],
 
   emDate: "",
   emData: null,
   emSourceFilter: "all",
   emStatusFilter: "all",
+  emLimit: 100,
   batchRunning: false,
 };
 
@@ -105,12 +108,25 @@ async function loadJadeedPages(monthsCount = 3, forceRefresh = false) {
 
   $("jpBody").innerHTML = `<div class="loading-box"><div class="spinner"></div>Loading ${monthsCount}-month Jadeed pages across all schools...</div>`;
   try {
-    const res = await fetch(`/api/admin/jadeed-pages?months=${monthsCount}`);
+    const res = await fetch(`/api/admin/jadeed-pages?months=${monthsCount}${forceRefresh ? "&refresh=1" : ""}`);
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
 
     state.jpCache.set(monthsCount, data);
     state.sources = data.sources || [];
+    // Populate student directory immediately from Jadeed Pages (avoids duplicate 4-DB boot query!)
+    state.students = (data.rows || []).map((r) => ({
+      id: r.id,
+      full_name: r.full_name,
+      its: r.its || "",
+      class_name: r.class_name || "",
+      source_id: r.source_id,
+      source_label: r.source_label,
+      source_short: r.source_short,
+      source_color: r.source_color,
+    }));
+    renderSourcePills();
+
     if (!state.emDate && data.today) {
       state.emDate = data.today;
       $("emDate").value = data.today;
@@ -121,6 +137,7 @@ async function loadJadeedPages(monthsCount = 3, forceRefresh = false) {
     $("directoryStatus").textContent = `${totalSt} students across ${okCount} school${okCount === 1 ? "" : "s"}`;
 
     renderBackupModalButtons();
+    state.jpLimit = 100;
     renderJadeedPages(data);
   } catch (err) {
     $("jpBody").innerHTML = `<div class="loading-box" style="color:#b91c1c;">❌ ${esc(err.message)}</div>`;
@@ -231,13 +248,18 @@ function renderJadeedPages(payload) {
     </div>
   `;
 
+  state.jpFiltered = filtered;
+
   if (!filtered.length) {
     $("jpBody").innerHTML = `<div class="loading-box">No students match the current filter.</div>`;
     return;
   }
 
+  const visibleSlice = filtered.slice(0, state.jpLimit);
+  const remaining = filtered.length - visibleSlice.length;
+
   const headCols = months.map((m) => `<th>${esc(m.short)}</th>`).join("");
-  const bodyRows = filtered
+  const bodyRows = visibleSlice
     .map((r, idx) => {
       const hasLatest = Boolean(r.latest && r.latest.surah);
       const latestTxt = hasLatest
@@ -272,8 +294,16 @@ function renderJadeedPages(payload) {
       ? `<colgroup><col style="width:24px" /><col />${months.map(() => `<col style="width:40px" />`).join("")}<col style="width:44px" /></colgroup>`
       : "";
 
+  const loadMoreHtml =
+    remaining > 0
+      ? `<div class="load-more-bar">
+          <button type="button" class="load-more-btn" id="jpLoadMoreBtn">Load More (+${Math.min(150, remaining)} of ${remaining} remaining)</button>
+          <button type="button" class="load-more-btn" id="jpShowAllBtn" style="margin-left:6px;border-color:#94a3b8;color:#475569;">Show All (${filtered.length})</button>
+        </div>`
+      : "";
+
   $("jpBody").innerHTML = `
-    <div class="table-scroll">
+    <div class="table-scroll${months.length <= 3 ? " fit-no-x" : ""}">
       <table class="jp-table ${months.length <= 3 ? "cols-3" : "cols-6"}">
         ${colgroup}
         <thead>
@@ -287,29 +317,11 @@ function renderJadeedPages(payload) {
         <tbody>${bodyRows}</tbody>
       </table>
     </div>
+    ${loadMoreHtml}
     <div class="table-footer-note">
       <span>Tap any student row to open their full Monthly USR</span>
-      <span>${filtered.length} student${filtered.length === 1 ? "" : "s"}</span>
+      <span>Showing ${visibleSlice.length} of ${filtered.length}</span>
     </div>`;
-
-  $("jpBody").querySelectorAll("tbody tr[data-jpidx]").forEach((tr) => {
-    tr.addEventListener("click", () => {
-      const row = filtered[Number(tr.dataset.jpidx)];
-      if (!row) return;
-      state.cameFromJpages = true;
-      switchTab("usr", { keepDrillBack: true });
-      selectStudent({
-        id: row.id,
-        full_name: row.full_name,
-        its: row.its,
-        class_name: row.class_name,
-        source_id: row.source_id,
-        source_label: row.source_label,
-        source_short: row.source_short,
-        source_color: row.source_color,
-      });
-    });
-  });
 }
 
 /* ==================== TAB 2: STUDENT USR (ORIGINAL REPORT STYLE) ==================== */
@@ -637,7 +649,7 @@ function buildCompactTable(visibleDays) {
     })
     .join("");
 
-  return `<div class="table-scroll">
+  return `<div class="table-scroll fit-no-x">
     <table class="usr-table mode-compact">
       <colgroup><col style="width:48px" /><col style="width:31%" /><col style="width:31%" /><col style="width:38%" /></colgroup>
       <thead>
@@ -865,9 +877,13 @@ function renderEmailLog() {
     return;
   }
 
-  $("emBody").innerHTML = list
-    .map(
-      (r) => `
+  const emVisible = list.slice(0, state.emLimit);
+  const emRem = list.length - emVisible.length;
+
+  $("emBody").innerHTML =
+    emVisible
+      .map(
+        (r) => `
       <div class="em-row">
         <div style="min-width:0;flex:1;">
           <div style="font-weight:700;font-size:12.5px;color:var(--ink);">${esc(r.full_name)}</div>
@@ -893,8 +909,13 @@ function renderEmailLog() {
           }
         </div>
       </div>`
-    )
-    .join("");
+      )
+      .join("") +
+    (emRem > 0
+      ? `<div class="load-more-bar">
+          <button type="button" class="load-more-btn" id="emLoadMoreBtn">Load More (+${Math.min(150, emRem)} of ${emRem} remaining)</button>
+        </div>`
+      : "");
 }
 
 /* ==================== BACKUP MODAL & EVENT WIRING ==================== */
@@ -928,28 +949,69 @@ $("refreshBtn").addEventListener("click", () => {
 $("openBackupBtn").addEventListener("click", () => $("backupModal").classList.add("open"));
 $("closeBackupBtn").addEventListener("click", () => $("backupModal").classList.remove("open"));
 
+let jpDebTimer = null;
 $("jpFilterInput").addEventListener("input", () => {
-  const p = state.jpCache.get(state.jpMonthsCount);
-  if (p) renderJadeedPages(p);
+  clearTimeout(jpDebTimer);
+  jpDebTimer = setTimeout(() => {
+    state.jpLimit = 100;
+    const p = state.jpCache.get(state.jpMonthsCount);
+    if (p) renderJadeedPages(p);
+  }, 80);
 });
 $("jpClearFilterBtn").addEventListener("click", () => {
   $("jpFilterInput").value = "";
+  state.jpLimit = 100;
   const p = state.jpCache.get(state.jpMonthsCount);
   if (p) renderJadeedPages(p);
 });
 $("jpTeacherSelect").addEventListener("change", (e) => {
   state.jpTeacherFilter = e.target.value;
+  state.jpLimit = 100;
   const p = state.jpCache.get(state.jpMonthsCount);
   if (p) renderJadeedPages(p);
 });
 $("jpSortPills").querySelectorAll(".m-pill").forEach((btn) => {
   btn.addEventListener("click", () => {
     state.jpSort = btn.dataset.sort;
+    state.jpLimit = 100;
     $("jpSortPills").querySelectorAll(".m-pill").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     const p = state.jpCache.get(state.jpMonthsCount);
     if (p) renderJadeedPages(p);
   });
+});
+
+// Single delegated click handler for Jadeed Pages rows & Load More buttons (replaces 635 individual listeners!)
+$("jpBody").addEventListener("click", (e) => {
+  if (e.target.closest("#jpLoadMoreBtn")) {
+    state.jpLimit += 150;
+    const p = state.jpCache.get(state.jpMonthsCount);
+    if (p) renderJadeedPages(p);
+    return;
+  }
+  if (e.target.closest("#jpShowAllBtn")) {
+    state.jpLimit = 10000;
+    const p = state.jpCache.get(state.jpMonthsCount);
+    if (p) renderJadeedPages(p);
+    return;
+  }
+  const tr = e.target.closest("tbody tr[data-jpidx]");
+  if (tr) {
+    const row = state.jpFiltered[Number(tr.dataset.jpidx)];
+    if (!row) return;
+    state.cameFromJpages = true;
+    switchTab("usr", { keepDrillBack: true });
+    selectStudent({
+      id: row.id,
+      full_name: row.full_name,
+      its: row.its,
+      class_name: row.class_name,
+      source_id: row.source_id,
+      source_label: row.source_label,
+      source_short: row.source_short,
+      source_color: row.source_color,
+    });
+  }
 });
 [$("jpBtn3m"), $("jpBtn6m")].forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -981,12 +1043,21 @@ $("clearRecentBtn").addEventListener("click", () => {
 $("btnModeCompact").classList.toggle("active", state.viewMode === "compact");
 $("btnModeFull").classList.toggle("active", state.viewMode === "full");
 
-$("emDate").addEventListener("change", () => { state.emDate = $("emDate").value; loadEmailLog(); });
-$("emStatusFilter").addEventListener("change", (e) => { state.emStatusFilter = e.target.value; renderEmailLog(); });
-$("emSearch").addEventListener("input", renderEmailLog);
-$("emClearBtn").addEventListener("click", () => { $("emSearch").value = ""; renderEmailLog(); });
+$("emDate").addEventListener("change", () => { state.emDate = $("emDate").value; state.emLimit = 100; loadEmailLog(); });
+$("emStatusFilter").addEventListener("change", (e) => { state.emStatusFilter = e.target.value; state.emLimit = 100; renderEmailLog(); });
+let emDebTimer = null;
+$("emSearch").addEventListener("input", () => {
+  clearTimeout(emDebTimer);
+  emDebTimer = setTimeout(() => { state.emLimit = 100; renderEmailLog(); }, 80);
+});
+$("emClearBtn").addEventListener("click", () => { $("emSearch").value = ""; state.emLimit = 100; renderEmailLog(); });
 
 document.addEventListener("click", async (e) => {
+  if (e.target.closest("#emLoadMoreBtn")) {
+    state.emLimit += 150;
+    renderEmailLog();
+    return;
+  }
   const sendBtn = e.target.closest("[data-em-send]");
   if (!sendBtn) return;
   const [sourceId, studentId] = sendBtn.dataset.emSend.split(":");
@@ -1040,7 +1111,6 @@ $("sendAllUnsentBtn").addEventListener("click", async () => {
   showToast(`Batch done: ${ok} sent`, fail ? "err" : "ok");
 });
 
-// Boot: Jadeed Pages default + background directory preload
+// Boot: Jadeed Pages default (single fast 4-school fetch — also populates USR directory!)
 updatePrintVisibility();
 loadJadeedPages(3, false);
-loadDirectory(false);

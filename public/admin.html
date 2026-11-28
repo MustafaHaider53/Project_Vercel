@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="MSB USR" />
   <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230E6B50'/><text x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='18'>📑</text></svg>" />
   <title>MSB Collective USR — Admin Portal</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -35,18 +36,23 @@
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
-    html, body {
+    html {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+    }
+
+    body {
       margin: 0;
       padding: 0;
       width: 100%;
-      max-width: 100vw;
-      overflow-x: hidden;
+      overflow-x: clip;
       background: var(--bg);
       color: var(--ink);
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       font-size: 14px;
       line-height: 1.35;
-      overscroll-behavior-y: none;
+      -webkit-overflow-scrolling: touch;
     }
 
     /* Sticky Top App Header + 3-Tab Switcher */
@@ -506,7 +512,8 @@
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    .table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .table-scroll { width: 100%; overflow-x: auto; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; }
+    .table-scroll.fit-no-x { overflow-x: visible; touch-action: pan-y; }
 
     /* USR Table (EXACT Original Design) */
     table.usr-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
@@ -579,9 +586,10 @@
       text-transform: uppercase; letter-spacing: 0.02em; padding: 7px 3px;
       border-bottom: 1.5px solid #cbd5e1; text-align: center; white-space: nowrap;
     }
-    .jp-table thead th.th-st { text-align: left; padding-left: 6px; position: sticky; left: 0; z-index: 4; background: #f1f5f9; }
+    .jp-table thead th.th-st { text-align: left; padding-left: 6px; background: #f1f5f9; }
+    .jp-table.cols-6 thead th.th-st { position: sticky; left: 0; z-index: 4; }
     .jp-table thead th.th-tot { background: #dcfce7; color: #14532d; border-left: 1.5px solid #bbf7d0; }
-    .jp-table tbody tr { cursor: pointer; background: #fff; transition: background 0.1s; }
+    .jp-table tbody tr { cursor: pointer; background: #fff; }
     .jp-table tbody tr:nth-child(even) { background: #fafcfb; }
     .jp-table tbody tr:hover, .jp-table tbody tr:active { background: var(--emerald-soft); }
     .jp-table tbody td {
@@ -589,7 +597,15 @@
       text-align: center; font-size: 11.5px;
     }
     .jp-rank { font-size: 10px; font-weight: 700; color: var(--muted); width: 24px; padding: 4px 2px !important; }
-    .jp-st-cell { text-align: left !important; padding-left: 5px !important; padding-right: 4px !important; position: sticky; left: 0; z-index: 2; background: inherit; }
+    .jp-st-cell { text-align: left !important; padding-left: 5px !important; padding-right: 4px !important; }
+    .jp-table.cols-6 .jp-st-cell { position: sticky; left: 0; z-index: 2; background: inherit; }
+    .load-more-bar {
+      padding: 10px; text-align: center; background: #f8fafc; border-top: 1px solid var(--border);
+    }
+    .load-more-btn {
+      border: 1.5px solid var(--emerald); background: #fff; color: var(--emerald-dark);
+      border-radius: 999px; padding: 7px 18px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
     .jp-st-name { font-weight: 700; font-size: 12px; color: var(--ink); line-height: 1.25; display: block; }
     .jp-st-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
     .jp-school-tag {
