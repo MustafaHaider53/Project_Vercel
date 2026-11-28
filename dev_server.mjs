@@ -54,14 +54,17 @@ const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url, `http://localhost:${PORT}`);
   const pathname = urlObj.pathname;
 
-  // API routing
+  // API routing (matches Vercel consolidated routers: /api/:group/:action -> api/:group.js)
   if (pathname.startsWith("/api/")) {
-    const rel = pathname.replace(/^\/api\//, "");
-    const filePath = path.join(API_DIR, `${rel}.js`);
+    const parts = pathname.replace(/^\/api\//, "").split("/").filter(Boolean);
+    const group = parts[0];
+    const action = parts[1];
+    const filePath = path.join(API_DIR, `${group}.js`);
     if (!fs.existsSync(filePath)) {
       return res.status(404).json({ error: `API route not found: ${pathname}` });
     }
     req.query = Object.fromEntries(urlObj.searchParams.entries());
+    if (action && !req.query.action) req.query.action = action;
     try {
       const mod = await import(`${pathToFileURL(filePath).href}?t=${Date.now()}`);
       await mod.default(req, res);
@@ -88,3 +91,4 @@ server.listen(PORT, () => {
   console.log(`  Teacher App: http://localhost:${PORT}/`);
   console.log(`  Admin USR:   http://localhost:${PORT}/admin.html`);
 });
+

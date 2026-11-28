@@ -731,3 +731,4 @@ $("closeBackupBtn").addEventListener("click", () => $("backupModal").classList.r
 
 // Boot Admin Portal (Jadeed Pages default!)
 loadJadeedPages();
+

@@ -1,5 +1,5 @@
-import { getSourceById } from "../_lib/config.js";
-import { supabaseSelectAll, nowPKT } from "../_lib/supabase.js";
+import { getSourceById } from "../../_lib/config.js";
+import { supabaseSelectAll, nowPKT } from "../../_lib/supabase.js";
 
 const BACKUP_TABLES = [
   "surahs",
@@ -62,3 +62,4 @@ export default async function handler(req, res) {
   res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
   return res.status(200).send(JSON.stringify(payload, null, 2));
 }
+

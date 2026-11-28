@@ -1,6 +1,6 @@
-import { getAllSources } from "../_lib/config.js";
-import { supabaseSelectAll, nowPKT } from "../_lib/supabase.js";
-import { computeSegmentDeltaJadeedPages } from "../_lib/quran.js";
+import { getAllSources } from "../../_lib/config.js";
+import { supabaseSelectAll, nowPKT } from "../../_lib/supabase.js";
+import { computeSegmentDeltaJadeedPages } from "../../_lib/quran.js";
 
 const IGNORED_NAMES = new Set(["test_student"]);
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -197,3 +197,4 @@ export default async function handler(req, res) {
     fetched_at: new Date().toISOString(),
   });
 }
+

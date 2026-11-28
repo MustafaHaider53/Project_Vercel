@@ -1,6 +1,6 @@
-import { getPrimarySource, getAppMeta } from "../_lib/config.js";
-import { requireAuth } from "../_lib/auth.js";
-import { supabaseSelectAll, nowPKT } from "../_lib/supabase.js";
+import { getPrimarySource, getAppMeta } from "../../_lib/config.js";
+import { requireAuth } from "../../_lib/auth.js";
+import { supabaseSelectAll, nowPKT } from "../../_lib/supabase.js";
 
 const IGNORED_NAMES = new Set(["test_student"]);
 
@@ -68,3 +68,4 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: err.message });
   }
 }
+

@@ -1,7 +1,7 @@
-import { getPrimarySource } from "../_lib/config.js";
-import { requireAuth } from "../_lib/auth.js";
-import { supabaseSelect, nowPKT } from "../_lib/supabase.js";
-import { calcMarks } from "../_lib/quran.js";
+import { getPrimarySource } from "../../_lib/config.js";
+import { requireAuth } from "../../_lib/auth.js";
+import { supabaseSelect, nowPKT } from "../../_lib/supabase.js";
+import { calcMarks } from "../../_lib/quran.js";
 
 export default async function handler(req, res) {
   const session = requireAuth(req, res);
@@ -190,3 +190,4 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: err.message });
   }
 }
+

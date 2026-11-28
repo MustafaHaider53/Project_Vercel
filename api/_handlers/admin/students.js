@@ -1,5 +1,5 @@
-import { getAllSources } from "../_lib/config.js";
-import { supabaseSelectAll } from "../_lib/supabase.js";
+import { getAllSources } from "../../_lib/config.js";
+import { supabaseSelectAll } from "../../_lib/supabase.js";
 
 const IGNORED_NAMES = new Set(["test_student"]);
 
@@ -97,3 +97,4 @@ export default async function handler(req, res) {
     fetched_at: new Date().toISOString(),
   });
 }
+

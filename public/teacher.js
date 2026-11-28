@@ -1528,3 +1528,4 @@ $("emailPlanBtn").addEventListener("click", async () => {
 $("printPlanBtn").addEventListener("click", () => window.print());
 
 boot();
+

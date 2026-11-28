@@ -43,3 +43,4 @@ SENDER_PASSWORD=<gmail_app_password>
 
 ## Optional Non-Breaking DB Upgrade (Class & Future Timetable)
 Run `supabase/migration_add_class_and_schedule.sql` once in each Supabase SQL Editor to enable `class_name` badges and future per-student `scheduled_days`.
+

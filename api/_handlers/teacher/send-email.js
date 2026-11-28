@@ -1,16 +1,16 @@
-import { getPrimarySource, getSourceById } from "../_lib/config.js";
-import { requireAuth, readJsonBody } from "../_lib/auth.js";
+import { getPrimarySource, getSourceById } from "../../_lib/config.js";
+import { requireAuth, readJsonBody } from "../../_lib/auth.js";
 import {
   supabaseSelect,
   supabaseSelectSingle,
   supabaseUpsert,
   nowPKT,
-} from "../_lib/supabase.js";
+} from "../../_lib/supabase.js";
 import {
   buildDailyProgressHtml,
   buildAbsenceHtml,
   sendHtmlEmail,
-} from "../_lib/email.js";
+} from "../../_lib/email.js";
 
 /**
  * Shared exact daily summary loader used by BOTH Teacher Send Email and Admin Email Log
@@ -125,3 +125,4 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: err.message });
   }
 }
+

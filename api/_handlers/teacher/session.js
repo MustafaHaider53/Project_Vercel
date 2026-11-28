@@ -1,5 +1,5 @@
-import { getPrimarySource } from "../_lib/config.js";
-import { requireAuth, readJsonBody } from "../_lib/auth.js";
+import { getPrimarySource } from "../../_lib/config.js";
+import { requireAuth, readJsonBody } from "../../_lib/auth.js";
 import {
   supabaseInsert,
   supabaseUpsert,
@@ -8,8 +8,8 @@ import {
   nowPKT,
   nowUtcIso,
   logTeacherActivity,
-} from "../_lib/supabase.js";
-import { SIPARA_TO_SURAH, SIMPLE_TAJWEED, SIMPLE_MAKHARIJ } from "../_lib/quran.js";
+} from "../../_lib/supabase.js";
+import { SIPARA_TO_SURAH, SIMPLE_TAJWEED, SIMPLE_MAKHARIJ } from "../../_lib/quran.js";
 
 const ALLOWED_MISTAKE_KEYS = new Set([
   ...SIMPLE_TAJWEED.map((t) => t.key),
@@ -137,3 +137,4 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: err.message });
   }
 }
+

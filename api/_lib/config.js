@@ -179,3 +179,4 @@ export function getAppMeta() {
     program_color: (process.env.PROGRAM_COLOR || primary?.color || "#0E6B50").trim(),
   };
 }
+

@@ -284,3 +284,4 @@ export async function logTeacherActivity(source, session, activityDate) {
     // Non-fatal background audit
   }
 }
+

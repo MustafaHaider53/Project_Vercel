@@ -1,5 +1,5 @@
-import { getSourceById } from "../_lib/config.js";
-import { supabaseSelect, supabaseSelectSingle, nowPKT } from "../_lib/supabase.js";
+import { getSourceById } from "../../_lib/config.js";
+import { supabaseSelect, supabaseSelectSingle, nowPKT } from "../../_lib/supabase.js";
 import {
   AHKAM_MAP,
   MAKHRAJ_MAP,
@@ -9,7 +9,7 @@ import {
   formatMurajatLabel,
   formatJuzulhaliLabel,
   isScheduledWorkingDay,
-} from "../_lib/quran.js";
+} from "../../_lib/quran.js";
 
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH_LONG = [
@@ -338,3 +338,4 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: err.message });
   }
 }
+

@@ -13,3 +13,4 @@ alter table public.students
 -- Verify columns exist:
 select count(*) as total_students, count(class_name) as with_class, count(scheduled_days) as with_schedule
 from public.students;
+

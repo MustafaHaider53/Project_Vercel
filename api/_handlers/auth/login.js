@@ -1,10 +1,10 @@
-import { getPrimarySource, getAppMeta } from "../_lib/config.js";
+import { getPrimarySource, getAppMeta } from "../../_lib/config.js";
 import {
   authenticateTeacher,
   createSessionToken,
   setSessionCookie,
   readJsonBody,
-} from "../_lib/auth.js";
+} from "../../_lib/auth.js";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -37,3 +37,4 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: err.message || "Login failed." });
   }
 }
+

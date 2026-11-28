@@ -1,5 +1,5 @@
-import { getPrimarySource } from "../_lib/config.js";
-import { requireAuth, readJsonBody } from "../_lib/auth.js";
+import { getPrimarySource } from "../../_lib/config.js";
+import { requireAuth, readJsonBody } from "../../_lib/auth.js";
 import {
   supabaseSelect,
   supabaseSelectAll,
@@ -9,8 +9,8 @@ import {
   nowPKT,
   nowUtcIso,
   logTeacherActivity,
-} from "../_lib/supabase.js";
-import { validateForwardJadeed } from "../_lib/quran.js";
+} from "../../_lib/supabase.js";
+import { validateForwardJadeed } from "../../_lib/quran.js";
 
 export default async function handler(req, res) {
   const session = requireAuth(req, res);
@@ -176,3 +176,4 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: err.message });
   }
 }
+

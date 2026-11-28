@@ -1,9 +1,9 @@
-import { getAllSources, getSourceById } from "../_lib/config.js";
-import { supabaseSelectAll, supabaseUpsert, nowPKT } from "../_lib/supabase.js";
-import { readJsonBody } from "../_lib/auth.js";
-import { isScheduledWorkingDay } from "../_lib/quran.js";
+import { getAllSources, getSourceById } from "../../_lib/config.js";
+import { supabaseSelectAll, supabaseUpsert, nowPKT } from "../../_lib/supabase.js";
+import { readJsonBody } from "../../_lib/auth.js";
+import { isScheduledWorkingDay } from "../../_lib/quran.js";
 import { buildStudentDailySummary } from "../teacher/send-email.js";
-import { buildDailyProgressHtml, buildAbsenceHtml, sendHtmlEmail } from "../_lib/email.js";
+import { buildDailyProgressHtml, buildAbsenceHtml, sendHtmlEmail } from "../../_lib/email.js";
 
 const IGNORED_NAMES = new Set(["test_student"]);
 
@@ -216,3 +216,4 @@ export default async function handler(req, res) {
     rows,
   });
 }
+

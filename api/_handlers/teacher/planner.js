@@ -1,5 +1,5 @@
-import { getPrimarySource } from "../_lib/config.js";
-import { requireAuth, readJsonBody } from "../_lib/auth.js";
+import { getPrimarySource } from "../../_lib/config.js";
+import { requireAuth, readJsonBody } from "../../_lib/auth.js";
 import {
   supabaseSelect,
   supabaseSelectSingle,
@@ -7,8 +7,8 @@ import {
   supabaseDelete,
   nowPKT,
   nowUtcIso,
-} from "../_lib/supabase.js";
-import { buildTakhteetPlanHtml, sendHtmlEmail } from "../_lib/email.js";
+} from "../../_lib/supabase.js";
+import { buildTakhteetPlanHtml, sendHtmlEmail } from "../../_lib/email.js";
 
 function sentinelDate(year, month) {
   return `30${String(year).slice(-2)}-${String(month).padStart(2, "0")}-01`;
@@ -216,3 +216,4 @@ export default async function handler(req, res) {
 
   return res.status(405).json({ error: "Method not allowed" });
 }
+

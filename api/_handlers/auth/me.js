@@ -1,6 +1,6 @@
-import { getSession } from "../_lib/auth.js";
-import { getAppMeta } from "../_lib/config.js";
-import { nowPKT } from "../_lib/supabase.js";
+import { getSession } from "../../_lib/auth.js";
+import { getAppMeta } from "../../_lib/config.js";
+import { nowPKT } from "../../_lib/supabase.js";
 
 export default async function handler(req, res) {
   const session = getSession(req);
@@ -11,3 +11,4 @@ export default async function handler(req, res) {
     today: nowPKT().iso,
   });
 }
+

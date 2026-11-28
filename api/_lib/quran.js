@@ -7,7 +7,7 @@ let _quranMetaCache = null;
 
 export function getQuranMetadata() {
   if (_quranMetaCache) return _quranMetaCache;
-  const metaPath = path.resolve(__dirname, "../../public/quran_metadata.json");
+  const metaPath = path.resolve(__dirname, "./quran_metadata.json");
   const raw = fs.readFileSync(metaPath, "utf8");
   _quranMetaCache = JSON.parse(raw).surahs;
   return _quranMetaCache;
@@ -423,3 +423,4 @@ export function isScheduledWorkingDay(isoDate, student = null) {
   const sched = getStudentScheduleSet(student);
   return sched.has(dayName);
 }
+
