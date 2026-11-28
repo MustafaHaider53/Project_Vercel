@@ -1,40 +1,43 @@
-// Project Vercel — Upgraded 4-School Collective Admin USR Portal
-// Features: Segment-Delta Jadeed Pages + Class & Teacher Filters + Student USR + Daily Email & Activity Log + 1-Click Paginated Backup
+// MSB Collective Admin USR Portal — Original Beloved USR Report Style + Class + Teacher + Daily Email Log + Backup
+
+const RECENT_KEY = "msb_usr_recent_v2";
+const MAX_RECENT = 8;
+const MONTH_SHORT = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 
 const state = {
-  tab: "jp", // 'jp' | 'usr' | 'email'
+  activeTab: "jpages", // 'jpages' (default) | 'usr' | 'email'
+  cameFromJpages: false,
+  jpScrollY: 0,
+
   sources: [],
   students: [],
-  // Jadeed Pages state
-  jpMonths: 3,
-  jpData: null,
-  jpSchool: "all",
-  jpTeacher: "",
-  jpSort: "total_desc",
-  jpQuery: "",
-  // USR state
-  usrStudent: null,
-  usrCache: {},
-  usrCurKey: "",
-  usrFromJp: false,
-  // Email Log state
+  activeSourceFilter: "all",
+  selectedStudent: null,
+  usrCache: new Map(),
+  activeMonthKey: null,
+  viewMode: window.innerWidth >= 760 ? "full" : "compact",
+
+  jpMonthsCount: 3,
+  jpCache: new Map(),
+  jpSourceFilter: "all",
+  jpTeacherFilter: "",
+  jpSort: "total",
+
   emDate: "",
   emData: null,
-  emSchool: "all",
-  emStatus: "all",
-  emQuery: "",
+  emSourceFilter: "all",
+  emStatusFilter: "all",
   batchRunning: false,
 };
 
 const $ = (id) => document.getElementById(id);
 
-function esc(v) {
-  return String(v ?? "")
+function esc(s) {
+  return String(s ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+    .replace(/"/g, "&quot;");
 }
 
 let toastTimer = null;
@@ -43,692 +46,1001 @@ function showToast(msg, type = "ok") {
   el.textContent = msg;
   el.className = `toast show ${type}`;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+  toastTimer = setTimeout(() => el.classList.remove("show"), type === "err" ? 7000 : 2800);
 }
 
-async function api(url, opts = {}) {
-  const res = await fetch(url, {
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
-    ...opts,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  return data;
+function gradeClass(m) {
+  if (m >= 9.0) return "grade-exc";
+  if (m >= 7.5) return "grade-ok";
+  return "grade-low";
 }
 
-function getRecentUsr() {
-  try {
-    return JSON.parse(localStorage.getItem("pv_admin_recent_usr") || "[]");
-  } catch {
-    return [];
+function jpPgClass(v) {
+  if (v >= 8) return "jp-pg jp-pg-high";
+  if (v > 0) return "jp-pg jp-pg-mid";
+  return "jp-pg jp-pg-zero";
+}
+
+function updatePrintVisibility() {
+  const show =
+    state.activeTab === "jpages" ||
+    (state.activeTab === "usr" && Boolean(state.selectedStudent));
+  $("printBtn").classList.toggle("hidden", !show);
+}
+
+function switchTab(tab, opts = {}) {
+  if (state.activeTab === "jpages" && tab === "usr") {
+    state.jpScrollY = window.scrollY;
   }
-}
-function pushRecentUsr(st) {
-  const item = {
-    id: st.id,
-    full_name: st.full_name,
-    class_name: st.class_name || "",
-    its: st.its || "",
-    source_id: st.source_id,
-    source_short: st.source_short || st.source_label,
-    source_color: st.source_color || "#0E6B50",
-  };
-  const next = [item, ...getRecentUsr().filter((x) => !(x.id === item.id && x.source_id === item.source_id))].slice(0, 6);
-  try {
-    localStorage.setItem("pv_admin_recent_usr", JSON.stringify(next));
-  } catch {}
-}
+  state.activeTab = tab;
+  $("tabBtnJpages").classList.toggle("active", tab === "jpages");
+  $("tabBtnUsr").classList.toggle("active", tab === "usr");
+  $("tabBtnEmail").classList.toggle("active", tab === "email");
+  $("panelJpages").classList.toggle("active", tab === "jpages");
+  $("panelUsr").classList.toggle("active", tab === "usr");
+  $("panelEmail").classList.toggle("active", tab === "email");
 
-function setWarnings(warnings) {
-  if (warnings && warnings.length) {
-    $("admWarnings").textContent = `⚠️ ${warnings.join(" | ")}`;
-    $("admWarnings").classList.remove("hidden");
-  } else {
-    $("admWarnings").classList.add("hidden");
-  }
-}
+  if (!opts.keepDrillBack) state.cameFromJpages = false;
+  $("drillBackWrap").classList.toggle("visible", tab === "usr" && state.cameFromJpages);
+  updatePrintVisibility();
 
-function switchTab(tab) {
-  state.tab = tab;
-  $("admTabJp").classList.toggle("active", tab === "jp");
-  $("admTabUsr").classList.toggle("active", tab === "usr");
-  $("admTabEmail").classList.toggle("active", tab === "email");
-  $("panelJp").classList.toggle("hidden", tab !== "jp");
-  $("panelUsr").classList.toggle("hidden", tab !== "usr");
-  $("panelEmail").classList.toggle("hidden", tab !== "email");
-
-  if (tab === "usr") {
-    if (!state.students.length) loadStudentsList();
-    renderUsrRecents();
+  if (tab === "jpages") {
+    loadJadeedPages(state.jpMonthsCount, false);
+    if (opts.restoreScroll) setTimeout(() => window.scrollTo(0, state.jpScrollY), 20);
+  } else if (tab === "usr") {
+    if (!state.students.length) loadDirectory(false);
+    renderRecent();
   } else if (tab === "email" && !state.emData) {
     loadEmailLog();
   }
 }
 
-$("admTabJp").addEventListener("click", () => switchTab("jp"));
-$("admTabUsr").addEventListener("click", () => switchTab("usr"));
-$("admTabEmail").addEventListener("click", () => switchTab("email"));
-
-$("refreshBtn").addEventListener("click", () => {
-  if (state.tab === "jp") loadJadeedPages();
-  else if (state.tab === "email") loadEmailLog();
-  else if (state.tab === "usr" && state.usrStudent) {
-    state.usrCache = {};
-    const [y, m] = state.usrCurKey.split("-").map(Number);
-    loadUsr(state.usrStudent, y, m);
+/* ==================== TAB 1: COLLECTIVE JADEED PAGES ==================== */
+async function loadJadeedPages(monthsCount = 3, forceRefresh = false) {
+  state.jpMonthsCount = monthsCount;
+  if (!forceRefresh && state.jpCache.has(monthsCount)) {
+    renderJadeedPages(state.jpCache.get(monthsCount));
+    return;
   }
-});
 
-// ============================================================================
-// TAB 1: COLLECTIVE JADEED PAGES (SEGMENT-DELTA + CLASS + TEACHER)
-// ============================================================================
-async function loadJadeedPages() {
-  $("jpTableWrap").innerHTML = `<div class="muted small" style="padding:20px;text-align:center;">Loading 4-school Jadeed Pages…</div>`;
+  $("jpBody").innerHTML = `<div class="loading-box"><div class="spinner"></div>Loading ${monthsCount}-month Jadeed pages across all schools...</div>`;
   try {
-    const data = await api(`/api/admin/jadeed-pages?months=${state.jpMonths}`);
-    state.jpData = data;
+    const res = await fetch(`/api/admin/jadeed-pages?months=${monthsCount}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+    state.jpCache.set(monthsCount, data);
     state.sources = data.sources || [];
     if (!state.emDate && data.today) {
       state.emDate = data.today;
       $("emDate").value = data.today;
     }
-    setWarnings(data.warnings);
-    renderJpFilters();
-    renderJpTable();
+
+    const totalSt = (data.rows || []).length;
+    const okCount = state.sources.filter((s) => s.ok).length;
+    $("directoryStatus").textContent = `${totalSt} students across ${okCount} school${okCount === 1 ? "" : "s"}`;
+
     renderBackupModalButtons();
+    renderJadeedPages(data);
   } catch (err) {
-    $("jpTableWrap").innerHTML = `<div class="alert-box alert-error">${esc(err.message)}</div>`;
+    $("jpBody").innerHTML = `<div class="loading-box" style="color:#b91c1c;">❌ ${esc(err.message)}</div>`;
   }
 }
 
-function renderJpFilters() {
-  const sources = state.jpData?.sources || [];
-  const totalAll = sources.reduce((a, s) => a + (s.count || 0), 0);
-  $("jpSchoolPills").innerHTML = [
-    `<button type="button" class="chip ${state.jpSchool === "all" ? "active" : ""}" data-jp-src="all">All (${totalAll})</button>`,
-    ...sources.map(
-      (s) =>
-        `<button type="button" class="chip ${state.jpSchool === s.id ? "active" : ""}" data-jp-src="${esc(s.id)}" style="${state.jpSchool === s.id ? `background:${esc(s.color)};border-color:${esc(s.color)};color:#fff;` : ""}">${esc(s.short || s.label)} (${s.count})</button>`
-    ),
-  ].join("");
+function renderJpPills(payload) {
+  const total = (payload.rows || []).length;
+  const pills = [
+    `<button class="pill${state.jpSourceFilter === "all" ? " active" : ""}" data-src="all">All <span class="cnt">(${total})</span></button>`,
+  ];
+  for (const s of payload.sources || []) {
+    pills.push(
+      `<button class="pill${state.jpSourceFilter === s.id ? " active" : ""}" data-src="${esc(s.id)}" style="--pill-color:${esc(s.color)};border-color:${esc(s.color)}55;">
+        <span class="dot" style="background:${esc(s.color)}"></span>
+        ${esc(s.short || s.label)} <span class="cnt">(${s.count})</span>
+      </button>`
+    );
+  }
+  $("jpSourcePills").innerHTML = pills.join("");
+  $("jpSourcePills").querySelectorAll(".pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.jpSourceFilter = btn.dataset.src;
+      renderJadeedPages(payload);
+    });
+  });
 
-  const teachers = state.jpData?.teachers || [];
-  $("jpTeacherFilter").innerHTML = [
-    `<option value="">All Teachers (${teachers.length})</option>`,
-    ...teachers.map((t) => `<option value="${esc(t)}" ${state.jpTeacher === t ? "selected" : ""}>👨‍🏫 ${esc(t)}</option>`),
+  // Teacher dropdown
+  const teachers = payload.teachers || [];
+  $("jpTeacherSelect").innerHTML = [
+    `<option value="">All Teachers</option>`,
+    ...teachers.map((t) => `<option value="${esc(t)}" ${state.jpTeacherFilter === t ? "selected" : ""}>👤 ${esc(t)}</option>`),
   ].join("");
 }
 
-function renderJpTable() {
-  if (!state.jpData) return;
-  const months = state.jpData.months || [];
-  const q = state.jpQuery.trim().toLowerCase();
+function renderJadeedPages(payload) {
+  renderJpPills(payload);
 
-  let list = (state.jpData.rows || []).filter((r) => {
-    if (state.jpSchool !== "all" && r.source_id !== state.jpSchool) return false;
-    if (state.jpTeacher && !(r.teachers || []).includes(state.jpTeacher) && r.latest_teacher !== state.jpTeacher) return false;
-    if (q) {
-      return (
-        r.full_name.toLowerCase().includes(q) ||
-        (r.class_name && r.class_name.toLowerCase().includes(q)) ||
-        (r.its && r.its.includes(q)) ||
-        (r.latest_teacher && r.latest_teacher.toLowerCase().includes(q))
-      );
+  if (payload.warnings && payload.warnings.length) {
+    $("jpWarnBanner").textContent = "⚠️ " + payload.warnings.join(" | ");
+    $("jpWarnBanner").classList.add("visible");
+  } else {
+    $("jpWarnBanner").classList.remove("visible");
+  }
+
+  const months = payload.months || [];
+  const newest = months[months.length - 1];
+  if (newest) $("jpSortCurrentBtn").textContent = `${newest.short} ↓`;
+
+  const q = $("jpFilterInput").value.trim().toLowerCase();
+  $("jpClearFilterBtn").classList.toggle("visible", q.length > 0);
+  const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+
+  let filtered = (payload.rows || []).filter((r) => {
+    if (state.jpSourceFilter !== "all" && r.source_id !== state.jpSourceFilter) return false;
+    if (state.jpTeacherFilter && !(r.teachers || []).includes(state.jpTeacherFilter) && r.latest_teacher !== state.jpTeacherFilter) return false;
+    if (tokens.length) {
+      const hay = `${r.full_name} ${r.its} ${r.class_name} ${r.latest_teacher} ${r.source_label}`.toLowerCase();
+      if (!tokens.every((t) => hay.includes(t))) return false;
     }
     return true;
   });
 
-  // Sort
-  if (state.jpSort === "total_desc") {
-    list.sort((a, b) => b.total - a.total || b.curr - a.curr || a.full_name.localeCompare(b.full_name));
-  } else if (state.jpSort === "curr_desc") {
-    list.sort((a, b) => b.curr - a.curr || b.total - a.total || a.full_name.localeCompare(b.full_name));
-  } else if (state.jpSort === "zero_first") {
-    list.sort((a, b) => a.total - b.total || a.full_name.localeCompare(b.full_name));
+  if (state.jpSort === "total") {
+    filtered.sort((a, b) => b.total - a.total || b.curr - a.curr || a.full_name.localeCompare(b.full_name));
+  } else if (state.jpSort === "current") {
+    filtered.sort((a, b) => b.curr - a.curr || b.total - a.total || a.full_name.localeCompare(b.full_name));
+  } else if (state.jpSort === "zero") {
+    filtered.sort((a, b) => a.total - b.total || a.curr - b.curr || a.full_name.localeCompare(b.full_name));
   } else {
-    list.sort((a, b) => a.full_name.localeCompare(b.full_name));
+    filtered.sort((a, b) => a.full_name.localeCompare(b.full_name));
   }
 
-  // KPIs
-  const totalPages = list.reduce((a, r) => a + r.total, 0);
-  const activeCnt = list.filter((r) => r.total > 0).length;
-  $("jpKpiStudents").textContent = String(list.length);
-  $("jpKpiTotal").textContent = String(totalPages);
-  $("jpKpiActive").textContent = `${activeCnt}`;
-  $("jpKpiAvg").textContent = list.length ? (totalPages / list.length).toFixed(1) : "0";
-  $("jpCountBadge").textContent = `${list.length} shown`;
+  // Banner summary KPIs
+  const srcLabel =
+    state.jpSourceFilter === "all"
+      ? "All Schools"
+      : (payload.sources.find((s) => s.id === state.jpSourceFilter)?.label || state.jpSourceFilter);
+  const mRangeStr = months.length >= 2 ? `${months[0].short} – ${newest.short} ${newest.year}` : newest?.full || "";
+  $("jpRangeLabel").textContent = `${mRangeStr} • ${srcLabel}${state.jpTeacherFilter ? ` • ${state.jpTeacherFilter}` : ""} (${filtered.length})`;
 
-  if (!list.length) {
-    $("jpTableWrap").innerHTML = `<div class="muted small" style="padding:18px;text-align:center;">No matching students found.</div>`;
+  const totalPages = filtered.reduce((acc, r) => acc + r.total, 0);
+  const activeStudents = filtered.filter((r) => r.total > 0).length;
+  const avg = filtered.length ? (totalPages / filtered.length).toFixed(1) : "0.0";
+  const topRow = filtered.reduce((best, r) => (!best || r.total > best.total ? r : best), null);
+  const topShort = topRow && topRow.total > 0 ? topRow.full_name.split(" ")[0] : "—";
+
+  $("jpKpiStrip").innerHTML = `
+    <div class="jp-kpi">
+      <div class="kpi-lbl">Total Pgs</div>
+      <div class="kpi-val">${totalPages}</div>
+      <div class="kpi-sub">${months.length} mo sum</div>
+    </div>
+    <div class="jp-kpi">
+      <div class="kpi-lbl">Active</div>
+      <div class="kpi-val">${activeStudents}/${filtered.length}</div>
+      <div class="kpi-sub">${filtered.length ? Math.round((activeStudents / filtered.length) * 100) : 0}%</div>
+    </div>
+    <div class="jp-kpi">
+      <div class="kpi-lbl">Avg / St</div>
+      <div class="kpi-val">${avg}</div>
+      <div class="kpi-sub">pages</div>
+    </div>
+    <div class="jp-kpi">
+      <div class="kpi-lbl">Top</div>
+      <div class="kpi-val">${topRow && topRow.total > 0 ? topRow.total : 0}</div>
+      <div class="kpi-sub">${esc(topShort)}</div>
+    </div>
+  `;
+
+  if (!filtered.length) {
+    $("jpBody").innerHTML = `<div class="loading-box">No students match the current filter.</div>`;
     return;
   }
 
-  // Show at most 3 month columns cleanly on mobile (or all 6 when 6-Mo selected)
-  const displayMonths = months;
-  const thMonths = displayMonths.map((m) => `<th class="num-col">${esc(m.short)}</th>`).join("");
-
-  const trs = list
-    .map((r, i) => {
-      const mCells = displayMonths
+  const headCols = months.map((m) => `<th>${esc(m.short)}</th>`).join("");
+  const bodyRows = filtered
+    .map((r, idx) => {
+      const hasLatest = Boolean(r.latest && r.latest.surah);
+      const latestTxt = hasLatest
+        ? `✨ ${r.latest.surah}${r.latest.page ? ` P:${r.latest.page}` : ""}${r.latest.ayah ? ` A:${r.latest.ayah}` : ""}`
+        : "No Jadeed";
+      const mCells = months
         .map((m) => {
           const v = r.months[m.key] || 0;
-          return `<td class="num-col" style="font-weight:${v > 0 ? "700" : "400"};color:${v > 0 ? "var(--ink)" : "#B0A899"};">${v}</td>`;
+          return `<td><span class="${jpPgClass(v)}">${v}</span></td>`;
         })
         .join("");
 
-      const latestBadge = r.latest?.surah
-        ? `<span class="badge badge-jadeed">✨ ${esc(r.latest.surah)}${r.latest.page ? ` P:${r.latest.page}` : ""}${r.latest.ayah ? ` A:${r.latest.ayah}` : ""}</span>`
-        : `<span class="badge badge-its">No Jadeed</span>`;
-
-      return `<tr class="clickable" data-drill-src="${esc(r.source_id)}" data-drill-id="${esc(r.id)}">
-        <td style="width:24px;color:var(--muted);font-size:11px;font-weight:700;">${i + 1}</td>
-        <td>
-          <div style="font-weight:700;color:var(--ink);font-size:13px;">${esc(r.full_name)}</div>
-          <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:3px;">
-            <span class="badge badge-school" style="background:${esc(r.source_color)}">${esc(r.source_short || r.source_label)}</span>
-            ${r.class_name ? `<span class="badge badge-class">${esc(r.class_name)}</span>` : ""}
-            ${r.latest_teacher ? `<span class="badge badge-teacher">👤 ${esc(r.latest_teacher.split(" ")[0])}</span>` : ""}
-            ${latestBadge}
+      return `<tr data-jpidx="${idx}">
+        <td class="jp-rank">${idx + 1}</td>
+        <td class="jp-st-cell">
+          <span class="jp-st-name">${esc(r.full_name)}</span>
+          <div class="jp-st-tags">
+            <span class="jp-school-tag" style="background:${esc(r.source_color)}">${esc(r.source_short || r.source_label)}</span>
+            ${r.class_name ? `<span class="class-tag">${esc(r.class_name)}</span>` : ""}
+            ${r.latest_teacher ? `<span class="teacher-tag">👤 ${esc(r.latest_teacher.split(" ")[0])}</span>` : ""}
+            <span class="jp-jadeed-tag${hasLatest ? "" : " none"}">${esc(latestTxt)}</span>
           </div>
         </td>
         ${mCells}
-        <td class="num-col"><span class="tot-badge ${r.total === 0 ? "zero" : ""}">${r.total}</span></td>
+        <td class="jp-tot-cell"><span class="jp-tot-badge${r.total === 0 ? " zero" : ""}">${r.total}</span></td>
       </tr>`;
     })
     .join("");
 
-  $("jpTableWrap").innerHTML = `
-    <table class="table-clean">
-      <thead>
-        <tr>
-          <th style="width:24px;">#</th>
-          <th>Student · School · Class · Jadeed</th>
-          ${thMonths}
-          <th class="num-col">Tot</th>
-        </tr>
-      </thead>
-      <tbody>${trs}</tbody>
-    </table>`;
+  const colgroup =
+    months.length <= 3
+      ? `<colgroup><col style="width:24px" /><col />${months.map(() => `<col style="width:40px" />`).join("")}<col style="width:44px" /></colgroup>`
+      : "";
+
+  $("jpBody").innerHTML = `
+    <div class="table-scroll">
+      <table class="jp-table ${months.length <= 3 ? "cols-3" : "cols-6"}">
+        ${colgroup}
+        <thead>
+          <tr>
+            <th class="jp-rank">#</th>
+            <th class="th-st">Student</th>
+            ${headCols}
+            <th class="th-tot">Tot</th>
+          </tr>
+        </thead>
+        <tbody>${bodyRows}</tbody>
+      </table>
+    </div>
+    <div class="table-footer-note">
+      <span>Tap any student row to open their full Monthly USR</span>
+      <span>${filtered.length} student${filtered.length === 1 ? "" : "s"}</span>
+    </div>`;
+
+  $("jpBody").querySelectorAll("tbody tr[data-jpidx]").forEach((tr) => {
+    tr.addEventListener("click", () => {
+      const row = filtered[Number(tr.dataset.jpidx)];
+      if (!row) return;
+      state.cameFromJpages = true;
+      switchTab("usr", { keepDrillBack: true });
+      selectStudent({
+        id: row.id,
+        full_name: row.full_name,
+        its: row.its,
+        class_name: row.class_name,
+        source_id: row.source_id,
+        source_label: row.source_label,
+        source_short: row.source_short,
+        source_color: row.source_color,
+      });
+    });
+  });
 }
 
-$("jpSearch").addEventListener("input", (e) => {
-  state.jpQuery = e.target.value;
-  renderJpTable();
-});
-$("jpTeacherFilter").addEventListener("change", (e) => {
-  state.jpTeacher = e.target.value;
-  renderJpTable();
-});
-$("jpSortSelect").addEventListener("change", (e) => {
-  state.jpSort = e.target.value;
-  renderJpTable();
-});
-
-document.addEventListener("click", (e) => {
-  const srcBtn = e.target.closest("[data-jp-src]");
-  if (srcBtn) {
-    state.jpSchool = srcBtn.dataset.jpSrc;
-    renderJpFilters();
-    renderJpTable();
-    return;
-  }
-
-  const mBtn = e.target.closest("[data-jp-months]");
-  if (mBtn) {
-    state.jpMonths = Number(mBtn.dataset.jpMonths);
-    document.querySelectorAll("[data-jp-months]").forEach((b) => b.classList.remove("active"));
-    mBtn.classList.add("active");
-    loadJadeedPages();
-    return;
-  }
-
-  // 1-tap drill-down from Jadeed Pages row -> Student USR!
-  const row = e.target.closest("[data-drill-id]");
-  if (row) {
-    const srcId = row.dataset.drillSrc;
-    const stId = row.dataset.drillId;
-    const found = (state.jpData?.rows || []).find((x) => x.id === stId && x.source_id === srcId);
-    if (found) {
-      state.usrFromJp = true;
-      $("usrBackBtn").classList.remove("hidden");
-      switchTab("usr");
-      openStudentUsr(found);
-    }
-    return;
-  }
-});
-
-// ============================================================================
-// TAB 2: STUDENT USR (3-IN-1 MONTHLY REPORT WITH TEACHER & CLASS)
-// ============================================================================
-async function loadStudentsList() {
+/* ==================== TAB 2: STUDENT USR (ORIGINAL REPORT STYLE) ==================== */
+function getRecent() {
   try {
-    const data = await api("/api/admin/students");
-    state.students = data.students || [];
-    if (!state.sources.length) {
-      state.sources = data.sources || [];
-      renderBackupModalButtons();
-    }
-  } catch (err) {
-    showToast(err.message, "err");
+    const arr = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
   }
 }
+function pushRecent(st) {
+  const key = `${st.source_id}::${st.id}`;
+  const list = getRecent().filter((x) => `${x.source_id}::${x.id}` !== key);
+  list.unshift({
+    id: st.id,
+    full_name: st.full_name,
+    its: st.its || "",
+    class_name: st.class_name || "",
+    source_id: st.source_id,
+    source_label: st.source_label,
+    source_short: st.source_short,
+    source_color: st.source_color,
+  });
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, MAX_RECENT))); } catch {}
+  renderRecent();
+}
+function renderRecent() {
+  const list = getRecent();
+  const wrap = $("recentWrap");
+  const box = $("recentChips");
+  if (!list.length) { wrap.classList.remove("visible"); return; }
+  wrap.classList.add("visible");
+  const activeKey = state.selectedStudent ? `${state.selectedStudent.source_id}::${state.selectedStudent.id}` : "";
+  box.innerHTML = list
+    .map((st, idx) => {
+      const isAct = `${st.source_id}::${st.id}` === activeKey;
+      const shortName = st.full_name.split(" ").slice(0, 2).join(" ");
+      return `<button class="recent-chip${isAct ? " active" : ""}" data-ridx="${idx}">
+        <span class="r-dot" style="background:${esc(st.source_color || "#0E6B50")}"></span>
+        <span>${esc(shortName)}</span>
+      </button>`;
+    })
+    .join("");
+  box.querySelectorAll(".recent-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const st = list[Number(btn.dataset.ridx)];
+      if (st) selectStudent(st);
+    });
+  });
+}
 
-function renderUsrRecents() {
-  const recents = getRecentUsr();
-  if (!recents.length) {
-    $("usrRecentsWrap").classList.add("hidden");
+function renderSourcePills() {
+  const total = state.students.length;
+  const pills = [
+    `<button class="pill${state.activeSourceFilter === "all" ? " active" : ""}" data-src="all">All <span class="cnt">(${total})</span></button>`,
+  ];
+  for (const s of state.sources) {
+    pills.push(
+      `<button class="pill${state.activeSourceFilter === s.id ? " active" : ""}" data-src="${esc(s.id)}" style="--pill-color:${esc(s.color)};border-color:${esc(s.color)}55;">
+        <span class="dot" style="background:${esc(s.color)}"></span>
+        ${esc(s.short || s.label)} <span class="cnt">(${s.count})</span>
+      </button>`
+    );
+  }
+  $("sourcePills").innerHTML = pills.join("");
+  $("sourcePills").querySelectorAll(".pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.activeSourceFilter = btn.dataset.src;
+      renderSourcePills();
+      renderSearchResults();
+    });
+  });
+}
+
+function renderSearchResults() {
+  const q = $("searchInput").value.trim().toLowerCase();
+  const box = $("searchResults");
+  $("clearSearchBtn").classList.toggle("visible", q.length > 0);
+  if (!q) { box.classList.remove("open"); box.innerHTML = ""; return; }
+
+  const tokens = q.split(/\s+/).filter(Boolean);
+  const matches = [];
+  for (const st of state.students) {
+    if (state.activeSourceFilter !== "all" && st.source_id !== state.activeSourceFilter) continue;
+    const hay = `${st.full_name} ${st.its} ${st.class_name}`.toLowerCase();
+    if (tokens.every((t) => hay.includes(t))) {
+      matches.push(st);
+      if (matches.length >= 25) break;
+    }
+  }
+
+  box.classList.add("open");
+  if (!matches.length) {
+    box.innerHTML = `<div class="no-results">No students match "<strong>${esc(q)}</strong>"</div>`;
     return;
   }
-  $("usrRecentsWrap").classList.remove("hidden");
-  $("usrRecentsChips").innerHTML = recents
+
+  box.innerHTML = matches
     .map(
-      (r) =>
-        `<button type="button" class="chip" data-usr-pick-src="${esc(r.source_id)}" data-usr-pick-id="${esc(r.id)}">
-          <span style="width:8px;height:8px;border-radius:50%;background:${esc(r.source_color)};display:inline-block;"></span>
-          ${esc(r.full_name.split(" ").slice(0, 2).join(" "))}
-        </button>`
+      (st, idx) => `
+      <div class="result-item" data-midx="${idx}">
+        <div>
+          <div class="res-name">${esc(st.full_name)}</div>
+          <div class="res-its">
+            <span>${st.its ? "ITS: " + esc(st.its) : "No ITS"}</span>
+            ${st.class_name ? `<span class="class-tag">${esc(st.class_name)}</span>` : ""}
+          </div>
+        </div>
+        <span class="school-badge" style="background:${esc(st.source_color)}">${esc(st.source_short || st.source_label)}</span>
+      </div>`
     )
     .join("");
+
+  box.querySelectorAll(".result-item").forEach((el) => {
+    el.addEventListener("click", () => {
+      const st = matches[Number(el.dataset.midx)];
+      if (st) {
+        $("searchInput").value = "";
+        $("clearSearchBtn").classList.remove("visible");
+        box.classList.remove("open");
+        $("searchInput").blur();
+        selectStudent(st);
+      }
+    });
+  });
 }
 
-$("usrSearch").addEventListener("input", (e) => {
-  const q = e.target.value.trim().toLowerCase();
-  const box = $("usrSearchResults");
-  if (!q) {
-    box.classList.add("hidden");
-    return;
-  }
-  const pool = state.students.length ? state.students : state.jpData?.rows || [];
-  const hits = pool
-    .filter(
-      (s) =>
-        s.full_name.toLowerCase().includes(q) ||
-        (s.class_name && s.class_name.toLowerCase().includes(q)) ||
-        (s.its && s.its.includes(q))
-    )
-    .slice(0, 30);
-
-  box.innerHTML = hits.length
-    ? hits
-        .map(
-          (s) => `
-          <button type="button" class="student-row" data-usr-pick-src="${esc(s.source_id)}" data-usr-pick-id="${esc(s.id)}">
-            <div>
-              <div style="font-weight:700;">${esc(s.full_name)}</div>
-              <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;">
-                <span class="badge badge-school" style="background:${esc(s.source_color)}">${esc(s.source_short || s.source_label)}</span>
-                ${s.class_name ? `<span class="badge badge-class">${esc(s.class_name)}</span>` : ""}
-                ${s.its ? `<span class="badge badge-its">ITS ${esc(s.its)}</span>` : ""}
-              </div>
-            </div>
-            <span style="color:var(--emerald);font-weight:800;">›</span>
-          </button>`
-        )
-        .join("")
-    : `<div class="muted small" style="padding:10px;">No students found.</div>`;
-  box.classList.remove("hidden");
-});
-
-$("usrBackBtn").addEventListener("click", () => {
-  state.usrFromJp = false;
-  $("usrBackBtn").classList.add("hidden");
-  switchTab("jp");
-});
-
-document.addEventListener("click", (e) => {
-  const pick = e.target.closest("[data-usr-pick-id]");
-  if (pick) {
-    const srcId = pick.dataset.usrPickSrc;
-    const stId = pick.dataset.usrPickId;
-    const pool = [...state.students, ...(state.jpData?.rows || []), ...getRecentUsr()];
-    const st = pool.find((x) => x.id === stId && x.source_id === srcId);
-    if (st) {
-      $("usrSearchResults").classList.add("hidden");
-      $("usrSearch").value = "";
-      openStudentUsr(st);
-    }
-  }
-});
-
-async function openStudentUsr(student) {
-  state.usrStudent = student;
-  state.usrCache = {};
-  pushRecentUsr(student);
-  renderUsrRecents();
-  $("usrDetailWrap").classList.remove("hidden");
-  const today = state.jpData?.today || new Date().toISOString().slice(0, 10);
-  const [y, m] = today.split("-").map(Number);
-  await loadUsr(student, y, m);
-}
-
-async function loadUsr(student, year, month) {
-  const key = `${year}-${String(month).padStart(2, "0")}`;
-  state.usrCurKey = key;
-
-  if (state.usrCache[key]) {
-    renderUsrMonth(state.usrCache[key]);
-    return;
-  }
-
-  $("usrTableWrap").innerHTML = `<div class="muted small" style="padding:18px;text-align:center;">Loading USR…</div>`;
+async function loadDirectory(forceRefresh = false) {
   try {
-    const res = await api(
-      `/api/admin/usr?source_id=${encodeURIComponent(student.source_id)}&student_id=${encodeURIComponent(student.id)}&year=${year}&month=${month}&span=3`
-    );
-    state.usrStudent = res.student;
-    for (const [mk, payload] of Object.entries(res.months || {})) {
-      state.usrCache[mk] = payload;
+    const res = await fetch(`/api/admin/students${forceRefresh ? "?refresh=1" : ""}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    state.sources = data.sources || [];
+    state.students = data.students || [];
+    renderSourcePills();
+    renderRecent();
+    renderBackupModalButtons();
+    if (data.warnings && data.warnings.length) {
+      $("warnBanner").textContent = "⚠️ " + data.warnings.join(" | ");
+      $("warnBanner").classList.add("visible");
+    } else {
+      $("warnBanner").classList.remove("visible");
     }
-    renderUsrHeader(res.student);
-    renderUsrMonth(state.usrCache[key]);
   } catch (err) {
-    $("usrTableWrap").innerHTML = `<div class="alert-box alert-error">${esc(err.message)}</div>`;
+    $("warnBanner").textContent = `❌ ${err.message}`;
+    $("warnBanner").classList.add("visible");
   }
 }
 
-function renderUsrHeader(st) {
-  $("usrStName").textContent = st.full_name;
-  $("usrStBadges").innerHTML = [
-    `<span class="badge badge-school" style="background:${esc(st.source_color)}">${esc(st.source_short || st.source_label)}</span>`,
-    st.class_name ? `<span class="badge badge-class">${esc(st.class_name)}</span>` : "",
-    st.its ? `<span class="badge badge-its">ITS ${esc(st.its)}</span>` : "",
-  ].join("");
+function getLast18Months(todayIso) {
+  const [y0, m0] = todayIso.split("-").map(Number);
+  const list = [];
+  for (let i = 0; i < 18; i++) {
+    const total = y0 * 12 + (m0 - 1) - i;
+    const y = Math.floor(total / 12);
+    const m = ((total % 12) + 12) % 12 + 1;
+    list.push({ year: y, month: m, key: `${y}-${String(m).padStart(2, "0")}`, label: `${MONTH_SHORT[m - 1]} ${y}` });
+  }
+  return list;
 }
 
-function renderUsrMonth(monthData) {
-  if (!monthData) return;
-  $("usrMonthLabel").textContent = monthData.label;
-  $("usrJadeedKpi").textContent = String(monthData.kpis.jadeed_count);
-  $("usrAttNote").textContent =
-    monthData.kpis.attendance_pct !== null
-      ? `Attendance (Mon–Sat): ${monthData.kpis.active_days}/${monthData.kpis.working_days} (${monthData.kpis.attendance_pct}%)`
+async function selectStudent(st, forceRefresh = false) {
+  state.selectedStudent = st;
+  pushRecent(st);
+
+  $("emptyState").style.display = "none";
+  $("reportCard").classList.add("visible");
+  updatePrintVisibility();
+
+  $("stName").textContent = st.full_name;
+  $("stIts").textContent = st.its ? `ITS: ${st.its}` : "ITS: —";
+  if (st.class_name) {
+    $("stClass").textContent = st.class_name;
+    $("stClass").style.display = "inline-block";
+  } else {
+    $("stClass").style.display = "none";
+  }
+  $("stSchool").textContent = st.source_label || st.source_short;
+  $("stSchool").style.background = st.source_color || "#0E6B50";
+
+  const cacheKey = `${st.source_id}::${st.id}`;
+  if (!forceRefresh && state.usrCache.has(cacheKey)) {
+    const cached = state.usrCache.get(cacheKey);
+    const keys = Object.keys(cached.months).sort().reverse();
+    if (!state.activeMonthKey || !cached.months[state.activeMonthKey]) state.activeMonthKey = keys[0];
+    renderCurrentMonth();
+    return;
+  }
+
+  $("kpiGrid").innerHTML = "";
+  $("monthPills").innerHTML = "";
+  $("usrBody").innerHTML = `<div class="loading-box"><div class="spinner"></div>Loading 3-month USR...</div>`;
+
+  try {
+    const res = await fetch(`/api/admin/usr?source_id=${encodeURIComponent(st.source_id)}&student_id=${encodeURIComponent(st.id)}&span=3`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+    if (data.student) {
+      state.selectedStudent = data.student;
+      if (data.student.class_name) {
+        $("stClass").textContent = data.student.class_name;
+        $("stClass").style.display = "inline-block";
+      }
+    }
+
+    state.usrCache.set(cacheKey, { today_iso: data.today, months: data.months || {} });
+    const keys = Object.keys(data.months || {}).sort().reverse();
+    state.activeMonthKey = keys[0];
+    renderCurrentMonth();
+  } catch (err) {
+    $("usrBody").innerHTML = `<div class="loading-box" style="color:#b91c1c;">❌ ${esc(err.message)}</div>`;
+  }
+}
+
+async function switchMonth(year, month) {
+  const st = state.selectedStudent;
+  if (!st) return;
+  const cacheKey = `${st.source_id}::${st.id}`;
+  const entry = state.usrCache.get(cacheKey);
+  const mKey = `${year}-${String(month).padStart(2, "0")}`;
+
+  if (entry && entry.months[mKey]) {
+    state.activeMonthKey = mKey;
+    renderCurrentMonth();
+    return;
+  }
+
+  $("usrBody").innerHTML = `<div class="loading-box"><div class="spinner"></div>Loading ${MONTH_SHORT[month - 1]} ${year}...</div>`;
+  try {
+    const res = await fetch(
+      `/api/admin/usr?source_id=${encodeURIComponent(st.source_id)}&student_id=${encodeURIComponent(st.id)}&year=${year}&month=${month}&span=1`
+    );
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    if (entry && data.months[mKey]) entry.months[mKey] = data.months[mKey];
+    state.activeMonthKey = mKey;
+    renderCurrentMonth();
+  } catch (err) {
+    $("usrBody").innerHTML = `<div class="loading-box" style="color:#b91c1c;">❌ ${esc(err.message)}</div>`;
+  }
+}
+
+function renderMonthControls(entry) {
+  const all18 = getLast18Months(entry.today_iso);
+  const quick3 = all18.slice(0, 3);
+  const older = all18.slice(3);
+
+  let html = quick3
+    .map((m) => `<button class="m-pill${m.key === state.activeMonthKey ? " active" : ""}" data-y="${m.year}" data-m="${m.month}">${MONTH_SHORT[m.month - 1]} '${String(m.year).slice(2)}</button>`)
+    .join("");
+
+  const isOlderSelected = older.some((m) => m.key === state.activeMonthKey);
+  html += `<select class="older-select" id="olderMonthSelect" aria-label="Older months">
+    <option value="" ${!isOlderSelected ? "selected" : ""}>Older ▾</option>
+    ${older.map((m) => `<option value="${m.year}-${m.month}" ${m.key === state.activeMonthKey ? "selected" : ""}>${m.label}</option>`).join("")}
+  </select>`;
+
+  $("monthPills").innerHTML = html;
+  $("monthPills").querySelectorAll(".m-pill").forEach((btn) => {
+    btn.addEventListener("click", () => switchMonth(Number(btn.dataset.y), Number(btn.dataset.m)));
+  });
+  $("olderMonthSelect").addEventListener("change", (e) => {
+    if (!e.target.value) return;
+    const [y, m] = e.target.value.split("-").map(Number);
+    switchMonth(y, m);
+  });
+}
+
+function renderCompactCellMurOrJh(items) {
+  if (!items.length) return `<span class="dash">—</span>`;
+  return `<div class="entry-stack">${items
+    .map((it) => {
+      const gr = typeof it.marks === "number" ? `<span class="grade ${gradeClass(it.marks)}">${it.marks.toFixed(1)}</span>` : "";
+      const mists = (it.pills || []).slice(0, 3).map((p) => `<span class="mist-tag">${esc(p.label)}</span>`).join("");
+      return `<div class="entry-item">
+        <span class="entry-surah">${esc(it.label)}</span>
+        <div class="entry-meta">${gr}${mists}</div>
+      </div>`;
+    })
+    .join("")}</div>`;
+}
+
+function renderCompactCellJadeed(day) {
+  if (day.jadeed.length) {
+    return `<div class="entry-stack">${day.jadeed
+      .map((jd) => {
+        const pa = `<span class="pg-tag">P:${esc(jd.page)} A:${esc(jd.ayah)}</span>`;
+        const flg = (jd.flags || []).map((f) => `<span class="flag-tag">${esc(f)}</span>`).join("");
+        return `<div class="entry-item">
+          <span class="entry-surah">${esc(jd.surah)}</span>
+          <div class="entry-meta">${pa}${flg}</div>
+        </div>`;
+      })
+      .join("")}</div>`;
+  }
+  if (day.no_jadeed) {
+    const rs = (day.no_jadeed_reasons || []).map((r) => `<span class="flag-tag">${esc(r)}</span>`).join(" ");
+    return `<div class="no-jadeed-box">No Jadeed${rs ? `<div style="margin-top:2px;">${rs}</div>` : ""}</div>`;
+  }
+  return `<span class="dash">—</span>`;
+}
+
+function buildCompactTable(visibleDays) {
+  const rowsHtml = visibleDays
+    .map((day) => {
+      const isSun = day.weekday === "Sun";
+      const rowCls = isSun ? ' class="week-end"' : "";
+      const tShort = day.teachers?.length ? `<div class="d-tch">${esc(day.teachers[0].split(" ")[0])}</div>` : "";
+      const dateCell = `<td class="date-cell">
+        <div class="d-num">${esc(day.day)}</div>
+        <div class="d-dow">${esc(day.weekday)}</div>
+        ${tShort}
+      </td>`;
+
+      if (day.is_absent) return `<tr${rowCls}>${dateCell}<td colspan="3" class="absent-cell">Absent / غائب</td></tr>`;
+      if (day.is_off_empty) return `<tr${rowCls}>${dateCell}<td colspan="3" class="weekend-cell">${day.weekday === "Sun" ? "Sunday" : day.weekday} — Off</td></tr>`;
+      return `<tr${rowCls}>
+        ${dateCell}
+        <td class="col-mur">${renderCompactCellMurOrJh(day.murajat)}</td>
+        <td class="col-jh">${renderCompactCellMurOrJh(day.juzulhali)}</td>
+        <td class="col-jd">${renderCompactCellJadeed(day)}</td>
+      </tr>`;
+    })
+    .join("");
+
+  return `<div class="table-scroll">
+    <table class="usr-table mode-compact">
+      <colgroup><col style="width:48px" /><col style="width:31%" /><col style="width:31%" /><col style="width:38%" /></colgroup>
+      <thead>
+        <tr>
+          <th class="th-date">Date</th>
+          <th class="th-mur">Murajat</th>
+          <th class="th-jh">Juz'Hali</th>
+          <th class="th-jd">Jadeed</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+  </div>`;
+}
+
+function buildFull10ColTable(visibleDays) {
+  const rowsHtml = [];
+  for (const day of visibleDays) {
+    const isSun = day.weekday === "Sun";
+    const rowCls = isSun ? ' class="week-end"' : "";
+    const tShort = day.teachers?.length ? `<div class="d-tch">${esc(day.teachers.map((t) => t.split(" ")[0]).join(", "))}</div>` : "";
+    const dateTd = (rs) => `<td class="date-cell"${rs > 1 ? ` rowspan="${rs}"` : ""}>
+      <div class="d-num">${esc(day.day)}/${esc(day.date.slice(5, 7))}</div>
+      <div class="d-dow">${esc(day.weekday)}</div>
+      ${tShort}
+    </td>`;
+
+    if (day.is_absent) {
+      rowsHtml.push(`<tr${rowCls}>${dateTd(1)}<td colspan="9" class="absent-cell">Absent / غائب</td></tr>`);
+      continue;
+    }
+    if (day.is_off_empty) {
+      rowsHtml.push(`<tr${rowCls}>${dateTd(1)}<td colspan="9" class="weekend-cell">${day.weekday === "Sun" ? "Sunday" : day.weekday} — Off</td></tr>`);
+      continue;
+    }
+
+    const n = Math.max(day.murajat.length, day.juzulhali.length, day.jadeed.length, 1);
+    for (let i = 0; i < n; i++) {
+      const trCls = i === n - 1 && isSun ? ' class="week-end"' : "";
+      const c = [];
+      if (i === 0) c.push(dateTd(n));
+
+      if (i < day.murajat.length) {
+        const m = day.murajat[i];
+        const mists = (m.pills || []).map((p) => `<span class="mist-tag">${esc(p.label)}</span>`).join(" ");
+        c.push(`<td class="col-mur" style="font-weight:700;">${esc(m.label)}${mists ? `<div style="margin-top:2px;">${mists}</div>` : ""}</td>`);
+        c.push(`<td style="text-align:center;">${esc(m.page || "-")}</td>`);
+        c.push(`<td style="text-align:center;">${typeof m.marks === "number" ? `<span class="grade ${gradeClass(m.marks)}">${m.marks.toFixed(1)}/10</span>` : "-"}</td>`);
+      } else if (day.murajat.length === 0 && i === 0) {
+        c.push(`<td class="col-mur"><span class="dash">-</span></td><td><span class="dash">-</span></td><td><span class="dash">-</span></td>`);
+      } else {
+        c.push(`<td class="col-mur"></td><td></td><td></td>`);
+      }
+
+      if (i < day.juzulhali.length) {
+        const j = day.juzulhali[i];
+        const mists = (j.pills || []).map((p) => `<span class="mist-tag">${esc(p.label)}</span>`).join(" ");
+        c.push(`<td class="col-jh" style="font-weight:700;">${esc(j.label)}${mists ? `<div style="margin-top:2px;">${mists}</div>` : ""}</td>`);
+        c.push(`<td style="text-align:center;">${esc(j.page || "-")}</td>`);
+        c.push(`<td style="text-align:center;">${typeof j.marks === "number" ? `<span class="grade ${gradeClass(j.marks)}">${j.marks.toFixed(1)}/10</span>` : "-"}</td>`);
+      } else if (day.juzulhali.length === 0 && i === 0) {
+        c.push(`<td class="col-jh"><span class="dash">-</span></td><td><span class="dash">-</span></td><td><span class="dash">-</span></td>`);
+      } else {
+        c.push(`<td class="col-jh"></td><td></td><td></td>`);
+      }
+
+      if (i < day.jadeed.length) {
+        const jd = day.jadeed[i];
+        const flg = (jd.flags || []).map((f) => `<span class="flag-tag">${esc(f)}</span>`).join(" ");
+        c.push(`<td class="col-jd" style="font-weight:700;">${esc(jd.surah)}${flg ? `<div style="margin-top:2px;">${flg}</div>` : ""}</td>`);
+        c.push(`<td style="text-align:center;">${esc(jd.page)}</td>`);
+        c.push(`<td style="text-align:center;">${esc(jd.ayah)}</td>`);
+      } else if (day.jadeed.length === 0 && i === 0) {
+        if (day.no_jadeed) {
+          const rs = (day.no_jadeed_reasons || []).join(", ");
+          c.push(`<td colspan="3" class="col-jd"><div class="no-jadeed-box">No Jadeed${rs ? ` (${esc(rs)})` : ""}</div></td>`);
+        } else {
+          c.push(`<td class="col-jd"><span class="dash">-</span></td><td><span class="dash">-</span></td><td><span class="dash">-</span></td>`);
+        }
+      } else {
+        c.push(`<td class="col-jd"></td><td></td><td></td>`);
+      }
+
+      rowsHtml.push(`<tr${trCls}>${c.join("")}</tr>`);
+    }
+  }
+
+  return `<div class="table-scroll">
+    <table class="usr-table mode-full">
+      <thead>
+        <tr>
+          <th rowspan="2" class="th-date">Date</th>
+          <th colspan="3" class="th-mur">Murajat</th>
+          <th colspan="3" class="th-jh">Juz'ul Hali</th>
+          <th colspan="3" class="th-jd">Jadeed</th>
+        </tr>
+        <tr>
+          <th class="th-sub col-mur">Sipara / Surah</th><th class="th-sub">Pg</th><th class="th-sub">Marks</th>
+          <th class="th-sub col-jh">Recitation</th><th class="th-sub">Pg</th><th class="th-sub">Marks</th>
+          <th class="th-sub col-jd">Surah</th><th class="th-sub">Pg</th><th class="th-sub">Ayah</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml.join("")}</tbody>
+    </table>
+  </div>`;
+}
+
+function renderCurrentMonth() {
+  const st = state.selectedStudent;
+  if (!st) return;
+  const entry = state.usrCache.get(`${st.source_id}::${st.id}`);
+  if (!entry) return;
+  const mData = entry.months[state.activeMonthKey];
+  if (!mData) return;
+
+  $("stMonthLabel").textContent = `• ${mData.label}`;
+  renderMonthControls(entry);
+
+  $("kpiGrid").innerHTML = `
+    <div class="kpi-box">
+      <div class="kpi-lbl">Jadeed</div>
+      <div class="kpi-val">${mData.kpis.jadeed_count}</div>
+      <div class="kpi-sub">entries</div>
+    </div>`;
+
+  const visibleDays = (mData.days || []).filter((d) => !d.is_future);
+  const tableHtml = state.viewMode === "full" ? buildFull10ColTable(visibleDays) : buildCompactTable(visibleDays);
+  const attStr =
+    mData.kpis.attendance_pct !== null
+      ? `Attendance (Mon–Sat): ${mData.kpis.active_days}/${mData.kpis.working_days} (${mData.kpis.attendance_pct}%)`
       : "No working days yet";
 
-  const rowsHtml = (monthData.days || [])
-    .filter((d) => !d.is_future)
-    .map((d) => {
-      if (d.is_off_empty) {
-        return `<tr style="background:#FAF8F2;color:var(--muted);">
-          <td style="width:52px;font-weight:700;">${esc(d.day)} ${esc(d.weekday)}</td>
-          <td colspan="3" style="font-style:italic;font-size:11.5px;">Sunday / Off</td>
-        </tr>`;
-      }
-      if (d.is_absent) {
-        return `<tr style="background:#FEF2F2;">
-          <td style="width:52px;font-weight:700;color:var(--danger);">${esc(d.day)} ${esc(d.weekday)}</td>
-          <td colspan="3"><span class="badge badge-absent">Absent</span></td>
-        </tr>`;
-      }
-
-      const mrTxt = d.murajat
-        .map((m) => {
-          const pills = (m.pills || []).map((p) => p.label).join(", ");
-          return `<div><b>${esc(m.label)}</b> ${m.marks !== null ? `<span style="color:var(--emerald);font-weight:800;">${m.marks}/10</span>` : ""}${pills ? `<div style="font-size:10.5px;color:#9B2C2C;">${esc(pills)}</div>` : ""}</div>`;
-        })
-        .join("") || `<span class="muted">—</span>`;
-
-      const jhTxt = d.juzulhali
-        .map((j) => {
-          const pills = (j.pills || []).map((p) => p.label).join(", ");
-          return `<div><b>${esc(j.label)}</b> ${j.marks !== null ? `<span style="color:var(--emerald);font-weight:800;">${j.marks}/10</span>` : ""}${pills ? `<div style="font-size:10.5px;color:#9B2C2C;">${esc(pills)}</div>` : ""}</div>`;
-        })
-        .join("") || `<span class="muted">—</span>`;
-
-      const jdTxt = d.jadeed.length
-        ? d.jadeed.map((j) => `<div><b>${esc(j.surah)}</b> <span class="muted">P:${esc(j.page)} A:${esc(j.ayah)}</span></div>`).join("")
-        : d.no_jadeed
-        ? `<span class="badge badge-unsent">No Jadeed${d.no_jadeed_reasons?.length ? `: ${esc(d.no_jadeed_reasons.join(", "))}` : ""}</span>`
-        : `<span class="muted">—</span>`;
-
-      const teacherChip = d.teachers?.length
-        ? `<div style="margin-top:3px;"><span class="badge badge-teacher" style="font-size:10px;">👤 ${esc(d.teachers.map((t) => t.split(" ")[0]).join(", "))}</span></div>`
-        : "";
-
-      return `<tr>
-        <td style="width:52px;font-weight:700;vertical-align:top;">${esc(d.day)} ${esc(d.weekday)}${teacherChip}</td>
-        <td style="vertical-align:top;">${mrTxt}</td>
-        <td style="vertical-align:top;">${jhTxt}</td>
-        <td style="vertical-align:top;">${jdTxt}</td>
-      </tr>`;
-    })
-    .join("");
-
-  $("usrTableWrap").innerHTML = `
-    <table class="table-clean">
-      <thead>
-        <tr>
-          <th style="width:56px;">Date</th>
-          <th>Murajat</th>
-          <th>Juz'Hali</th>
-          <th>Jadeed</th>
-        </tr>
-      </thead>
-      <tbody>${rowsHtml || `<tr><td colspan="4" class="muted" style="text-align:center;padding:16px;">No entries yet this month.</td></tr>`}</tbody>
-    </table>`;
+  $("usrBody").innerHTML = `
+    ${tableHtml}
+    <div class="table-footer-note">
+      <span>${esc(attStr)}</span>
+      <span>Murajat Avg: ${mData.kpis.murajat_avg ?? "—"} · Juz'Hali Avg: ${mData.kpis.juzulhali_avg ?? "—"}</span>
+    </div>`;
 }
 
-function shiftMonthKey(key, delta) {
-  const [y, m] = key.split("-").map(Number);
-  const total = y * 12 + (m - 1) + delta;
-  return { year: Math.floor(total / 12), month: ((total % 12) + 12) % 12 + 1 };
-}
-
-$("usrPrevMonth").addEventListener("click", () => {
-  if (!state.usrStudent || !state.usrCurKey) return;
-  const { year, month } = shiftMonthKey(state.usrCurKey, -1);
-  loadUsr(state.usrStudent, year, month);
-});
-$("usrNextMonth").addEventListener("click", () => {
-  if (!state.usrStudent || !state.usrCurKey) return;
-  const { year, month } = shiftMonthKey(state.usrCurKey, 1);
-  loadUsr(state.usrStudent, year, month);
-});
-$("usrPrintBtn").addEventListener("click", () => window.print());
-
-// ============================================================================
-// TAB 3: COLLECTIVE DAILY EMAIL & ACTIVITY LOG (NEW!)
-// ============================================================================
+/* ==================== TAB 3: DAILY EMAIL & ACTIVITY LOG ==================== */
 async function loadEmailLog() {
-  const dateParam = state.emDate ? `?date=${encodeURIComponent(state.emDate)}` : "";
-  $("emCardsList").innerHTML = `<div class="card muted small" style="text-align:center;">Loading daily email & activity status…</div>`;
+  const qs = state.emDate ? `?date=${encodeURIComponent(state.emDate)}` : "";
+  $("emBody").innerHTML = `<div class="loading-box"><div class="spinner"></div>Loading daily email & activity status...</div>`;
   try {
-    const data = await api(`/api/admin/email-log${dateParam}`);
+    const res = await fetch(`/api/admin/email-log${qs}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     state.emData = data;
     state.emDate = data.date;
     $("emDate").value = data.date;
-    setWarnings(data.warnings);
-    renderEmailLogPills();
-    renderEmailLogList();
+    $("emDateLabel").textContent = `Date: ${data.date}`;
+    if (data.warnings?.length) {
+      $("emWarnBanner").textContent = "⚠️ " + data.warnings.join(" | ");
+      $("emWarnBanner").classList.add("visible");
+    } else {
+      $("emWarnBanner").classList.remove("visible");
+    }
+    renderEmailLog();
   } catch (err) {
-    $("emCardsList").innerHTML = `<div class="alert-box alert-error">${esc(err.message)}</div>`;
+    $("emBody").innerHTML = `<div class="loading-box" style="color:#b91c1c;">❌ ${esc(err.message)}</div>`;
   }
 }
 
-function renderEmailLogPills() {
-  const sources = state.emData?.sources || [];
-  const totalAll = sources.reduce((a, s) => a + (s.count || 0), 0);
-  $("emSchoolPills").innerHTML = [
-    `<button type="button" class="chip ${state.emSchool === "all" ? "active" : ""}" data-em-src="all">All (${totalAll})</button>`,
-    ...sources.map(
-      (s) =>
-        `<button type="button" class="chip ${state.emSchool === s.id ? "active" : ""}" data-em-src="${esc(s.id)}" style="${state.emSchool === s.id ? `background:${esc(s.color)};border-color:${esc(s.color)};color:#fff;` : ""}">${esc(s.short || s.label)}</button>`
-    ),
-  ].join("");
-}
-
 function getFilteredEmailRows() {
-  const q = state.emQuery.trim().toLowerCase();
+  const q = $("emSearch").value.trim().toLowerCase();
+  $("emClearBtn").classList.toggle("visible", q.length > 0);
   return (state.emData?.rows || []).filter((r) => {
-    if (state.emSchool !== "all" && r.source_id !== state.emSchool) return false;
-    if (state.emStatus === "unsent" && r.sent) return false;
-    if (state.emStatus === "sent" && !r.sent) return false;
-    if (state.emStatus === "absent" && !r.is_absent) return false;
-    if (state.emStatus === "present" && (r.is_absent || r.is_off_day)) return false;
-    if (state.emStatus === "no_email" && r.email) return false;
+    if (state.emSourceFilter !== "all" && r.source_id !== state.emSourceFilter) return false;
+    if (state.emStatusFilter === "unsent" && r.sent) return false;
+    if (state.emStatusFilter === "sent" && !r.sent) return false;
+    if (state.emStatusFilter === "absent" && !r.is_absent) return false;
+    if (state.emStatusFilter === "present" && (r.is_absent || r.is_off_day)) return false;
+    if (state.emStatusFilter === "no_email" && r.email) return false;
     if (q) {
-      return (
-        r.full_name.toLowerCase().includes(q) ||
-        (r.class_name && r.class_name.toLowerCase().includes(q)) ||
-        (r.teachers || []).some((t) => t.toLowerCase().includes(q))
-      );
+      const hay = `${r.full_name} ${r.class_name} ${(r.teachers || []).join(" ")}`.toLowerCase();
+      if (!hay.includes(q)) return false;
     }
     return true;
   });
 }
 
-function renderEmailLogList() {
+function renderEmailLog() {
   if (!state.emData) return;
-  const schoolPool = (state.emData.rows || []).filter((r) => state.emSchool === "all" || r.source_id === state.emSchool);
-  const presentCnt = schoolPool.filter((r) => !r.is_absent && !r.is_off_day).length;
-  const absentCnt = schoolPool.filter((r) => r.is_absent).length;
-  const sentCnt = schoolPool.filter((r) => r.sent).length;
+  const sources = state.emData.sources || [];
+  const totalAll = sources.reduce((a, s) => a + (s.count || 0), 0);
 
-  $("emKpiTotal").textContent = String(schoolPool.length);
-  $("emKpiPresent").textContent = String(presentCnt);
-  $("emKpiAbsent").textContent = String(absentCnt);
-  $("emKpiSent").textContent = String(sentCnt);
+  $("emSourcePills").innerHTML = [
+    `<button class="pill${state.emSourceFilter === "all" ? " active" : ""}" data-emsrc="all">All <span class="cnt">(${totalAll})</span></button>`,
+    ...sources.map(
+      (s) =>
+        `<button class="pill${state.emSourceFilter === s.id ? " active" : ""}" data-emsrc="${esc(s.id)}" style="--pill-color:${esc(s.color)};border-color:${esc(s.color)}55;">
+          <span class="dot" style="background:${esc(s.color)}"></span>
+          ${esc(s.short || s.label)}
+        </button>`
+    ),
+  ].join("");
+
+  $("emSourcePills").querySelectorAll(".pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.emSourceFilter = btn.dataset.emsrc;
+      renderEmailLog();
+    });
+  });
+
+  const pool = (state.emData.rows || []).filter((r) => state.emSourceFilter === "all" || r.source_id === state.emSourceFilter);
+  const presentCnt = pool.filter((r) => !r.is_absent && !r.is_off_day).length;
+  const absentCnt = pool.filter((r) => r.is_absent).length;
+  const sentCnt = pool.filter((r) => r.sent).length;
+
+  $("emKpiStrip").innerHTML = `
+    <div class="jp-kpi"><div class="kpi-lbl">Total</div><div class="kpi-val">${pool.length}</div></div>
+    <div class="jp-kpi"><div class="kpi-lbl">Present</div><div class="kpi-val">${presentCnt}</div></div>
+    <div class="jp-kpi"><div class="kpi-lbl">Absent</div><div class="kpi-val" style="color:#fecaca;">${absentCnt}</div></div>
+    <div class="jp-kpi"><div class="kpi-lbl">Sent</div><div class="kpi-val">${sentCnt}</div></div>
+  `;
 
   const list = getFilteredEmailRows();
-  const sendableUnsent = list.filter((r) => !r.sent && r.email && !r.is_off_day);
-  $("sendAllUnsentBtn").textContent = `⚡ Send All Unsent (${sendableUnsent.length})`;
-  $("sendAllUnsentBtn").disabled = state.batchRunning || sendableUnsent.length === 0;
+  const sendable = list.filter((r) => !r.sent && r.email && !r.is_off_day);
+  $("sendAllUnsentBtn").textContent = `⚡ Send All (${sendable.length})`;
+  $("sendAllUnsentBtn").disabled = state.batchRunning || sendable.length === 0;
 
   if (!list.length) {
-    $("emCardsList").innerHTML = `<div class="card muted small" style="text-align:center;">No matching students.</div>`;
+    $("emBody").innerHTML = `<div class="loading-box">No students match this filter.</div>`;
     return;
   }
 
-  $("emCardsList").innerHTML = list
+  $("emBody").innerHTML = list
     .map(
       (r) => `
-      <div class="card" style="padding:10px 12px;margin-top:7px;">
-        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
-          <div style="min-width:0;flex:1;">
-            <div style="font-weight:700;font-size:13.5px;">${esc(r.full_name)}</div>
-            <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:3px;">
-              <span class="badge badge-school" style="background:${esc(r.source_color)}">${esc(r.source_short || r.source_label)}</span>
-              ${r.class_name ? `<span class="badge badge-class">${esc(r.class_name)}</span>` : ""}
-              ${r.teachers?.length ? `<span class="badge badge-teacher">👤 ${esc(r.teachers.map((t) => t.split(" ")[0]).join(", "))}</span>` : ""}
-              ${r.is_absent ? `<span class="badge badge-absent">Absent</span>` : r.is_off_day ? `<span class="badge badge-its">Off Day</span>` : ""}
-            </div>
-            <div class="act-pills">
-              <span class="act-pill ${r.has_murajat ? "yes" : "no"}">Mr ${r.has_murajat ? "✓" : "–"}</span>
-              <span class="act-pill ${r.has_juzulhali ? "yes" : "no"}">Jz ${r.has_juzulhali ? "✓" : "–"}</span>
-              <span class="act-pill ${r.has_jadeed ? "yes" : "no"}">Jd ${r.has_jadeed ? "✓" : r.has_no_jadeed ? "No" : "–"}</span>
-              <span class="act-pill ${r.has_hw ? "yes" : "no"}">HW ${r.has_hw ? "✓" : "–"}</span>
-            </div>
+      <div class="em-row">
+        <div style="min-width:0;flex:1;">
+          <div style="font-weight:700;font-size:12.5px;color:var(--ink);">${esc(r.full_name)}</div>
+          <div class="jp-st-tags">
+            <span class="jp-school-tag" style="background:${esc(r.source_color)}">${esc(r.source_short || r.source_label)}</span>
+            ${r.class_name ? `<span class="class-tag">${esc(r.class_name)}</span>` : ""}
+            ${r.teachers?.length ? `<span class="teacher-tag">👤 ${esc(r.teachers.map((t) => t.split(" ")[0]).join(", "))}</span>` : ""}
+            ${r.is_absent ? `<span class="badge-absent">Absent</span>` : r.is_off_day ? `<span class="pg-tag">Off</span>` : ""}
           </div>
-          <div style="text-align:right;flex-shrink:0;">
-            ${r.sent ? `<div class="badge badge-sent" style="margin-bottom:5px;">✓ Sent</div>` : `<div class="badge badge-unsent" style="margin-bottom:5px;">Unsent</div>`}
-            <div>
-              ${
-                r.email
-                  ? `<button type="button" class="btn ${r.sent ? "btn-subtle" : "btn-primary"} btn-sm" data-em-send="${esc(r.source_id)}:${esc(r.id)}">${r.sent ? "Resend" : "✉️ Send"}</button>`
-                  : `<span class="small muted">No email</span>`
-              }
-            </div>
+          <div class="act-pills">
+            <span class="act-pill ${r.has_murajat ? "yes" : "no"}">Mr ${r.has_murajat ? "✓" : "–"}</span>
+            <span class="act-pill ${r.has_juzulhali ? "yes" : "no"}">Jz ${r.has_juzulhali ? "✓" : "–"}</span>
+            <span class="act-pill ${r.has_jadeed ? "yes" : "no"}">Jd ${r.has_jadeed ? "✓" : r.has_no_jadeed ? "No" : "–"}</span>
+            <span class="act-pill ${r.has_hw ? "yes" : "no"}">HW ${r.has_hw ? "✓" : "–"}</span>
           </div>
+        </div>
+        <div style="text-align:right;flex-shrink:0;">
+          <div style="margin-bottom:4px;">${r.sent ? `<span class="badge-sent">✓ Sent</span>` : `<span class="badge-unsent">Unsent</span>`}</div>
+          ${
+            r.email
+              ? `<button class="em-btn ${r.sent ? "em-btn-subtle" : "em-btn-primary"}" data-em-send="${esc(r.source_id)}:${esc(r.id)}">${r.sent ? "Resend" : "✉️ Send"}</button>`
+              : `<span style="font-size:10.5px;color:var(--muted);">No email</span>`
+          }
         </div>
       </div>`
     )
     .join("");
 }
 
-$("emDate").addEventListener("change", () => {
-  state.emDate = $("emDate").value;
-  loadEmailLog();
+/* ==================== BACKUP MODAL & EVENT WIRING ==================== */
+function renderBackupModalButtons() {
+  $("backupProgramBtns").innerHTML = (state.sources || [])
+    .map(
+      (s) =>
+        `<a class="backup-link" style="border-color:${esc(s.color)};color:${esc(s.color)};" href="/api/admin/backup?source_id=${encodeURIComponent(s.id)}">⬇️ Download ${esc(s.label)} Backup (.json)</a>`
+    )
+    .join("");
+}
+
+$("tabBtnJpages").addEventListener("click", () => switchTab("jpages"));
+$("tabBtnUsr").addEventListener("click", () => switchTab("usr"));
+$("tabBtnEmail").addEventListener("click", () => switchTab("email"));
+$("drillBackBtn").addEventListener("click", () => switchTab("jpages", { restoreScroll: true }));
+
+$("printBtn").addEventListener("click", () => window.print());
+$("refreshBtn").addEventListener("click", () => {
+  if (state.activeTab === "jpages") {
+    state.jpCache.clear();
+    loadJadeedPages(state.jpMonthsCount, true);
+  } else if (state.activeTab === "email") {
+    loadEmailLog();
+  } else {
+    loadDirectory(true);
+    if (state.selectedStudent) selectStudent(state.selectedStudent, true);
+  }
 });
-$("emStatusFilter").addEventListener("change", (e) => {
-  state.emStatus = e.target.value;
-  renderEmailLogList();
+
+$("openBackupBtn").addEventListener("click", () => $("backupModal").classList.add("open"));
+$("closeBackupBtn").addEventListener("click", () => $("backupModal").classList.remove("open"));
+
+$("jpFilterInput").addEventListener("input", () => {
+  const p = state.jpCache.get(state.jpMonthsCount);
+  if (p) renderJadeedPages(p);
 });
-$("emSearch").addEventListener("input", (e) => {
-  state.emQuery = e.target.value;
-  renderEmailLogList();
+$("jpClearFilterBtn").addEventListener("click", () => {
+  $("jpFilterInput").value = "";
+  const p = state.jpCache.get(state.jpMonthsCount);
+  if (p) renderJadeedPages(p);
 });
+$("jpTeacherSelect").addEventListener("change", (e) => {
+  state.jpTeacherFilter = e.target.value;
+  const p = state.jpCache.get(state.jpMonthsCount);
+  if (p) renderJadeedPages(p);
+});
+$("jpSortPills").querySelectorAll(".m-pill").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.jpSort = btn.dataset.sort;
+    $("jpSortPills").querySelectorAll(".m-pill").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    const p = state.jpCache.get(state.jpMonthsCount);
+    if (p) renderJadeedPages(p);
+  });
+});
+[$("jpBtn3m"), $("jpBtn6m")].forEach((btn) => {
+  btn.addEventListener("click", () => {
+    $("jpBtn3m").classList.toggle("active", btn.dataset.m === "3");
+    $("jpBtn6m").classList.toggle("active", btn.dataset.m === "6");
+    loadJadeedPages(Number(btn.dataset.m), false);
+  });
+});
+
+$("searchInput").addEventListener("input", renderSearchResults);
+$("clearSearchBtn").addEventListener("click", () => {
+  $("searchInput").value = "";
+  renderSearchResults();
+  $("searchInput").focus();
+});
+$("clearRecentBtn").addEventListener("click", () => {
+  try { localStorage.removeItem(RECENT_KEY); } catch {}
+  renderRecent();
+});
+
+[$("btnModeCompact"), $("btnModeFull")].forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.viewMode = btn.dataset.mode;
+    $("btnModeCompact").classList.toggle("active", state.viewMode === "compact");
+    $("btnModeFull").classList.toggle("active", state.viewMode === "full");
+    renderCurrentMonth();
+  });
+});
+$("btnModeCompact").classList.toggle("active", state.viewMode === "compact");
+$("btnModeFull").classList.toggle("active", state.viewMode === "full");
+
+$("emDate").addEventListener("change", () => { state.emDate = $("emDate").value; loadEmailLog(); });
+$("emStatusFilter").addEventListener("change", (e) => { state.emStatusFilter = e.target.value; renderEmailLog(); });
+$("emSearch").addEventListener("input", renderEmailLog);
+$("emClearBtn").addEventListener("click", () => { $("emSearch").value = ""; renderEmailLog(); });
 
 document.addEventListener("click", async (e) => {
-  const emSrc = e.target.closest("[data-em-src]");
-  if (emSrc) {
-    state.emSchool = emSrc.dataset.emSrc;
-    renderEmailLogPills();
-    renderEmailLogList();
-    return;
-  }
-
   const sendBtn = e.target.closest("[data-em-send]");
-  if (sendBtn) {
-    const [sourceId, studentId] = sendBtn.dataset.emSend.split(":");
-    sendBtn.disabled = true;
-    sendBtn.textContent = "…";
-    try {
-      const res = await api("/api/admin/email-log", {
-        method: "POST",
-        body: JSON.stringify({ source_id: sourceId, student_id: studentId, date: state.emDate }),
-      });
-      const row = (state.emData?.rows || []).find((x) => x.id === studentId && x.source_id === sourceId);
-      if (row) row.sent = true;
-      renderEmailLogList();
-      showToast(`Sent ${res.type} email to ${res.to}`);
-    } catch (err) {
-      sendBtn.disabled = false;
-      sendBtn.textContent = "✉️ Send";
-      showToast(err.message, "err");
-    }
+  if (!sendBtn) return;
+  const [sourceId, studentId] = sendBtn.dataset.emSend.split(":");
+  sendBtn.disabled = true;
+  sendBtn.textContent = "…";
+  try {
+    const res = await fetch("/api/admin/email-log", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source_id: sourceId, student_id: studentId, date: state.emDate }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    const row = (state.emData?.rows || []).find((x) => x.id === studentId && x.source_id === sourceId);
+    if (row) row.sent = true;
+    renderEmailLog();
+    showToast(`Sent ${data.type} email to ${data.to}`);
+  } catch (err) {
+    sendBtn.disabled = false;
+    sendBtn.textContent = "✉️ Send";
+    showToast(err.message, "err");
   }
 });
 
-// Client-driven sequential Batch Send (never hits Vercel serverless timeout!)
 $("sendAllUnsentBtn").addEventListener("click", async () => {
   const queue = getFilteredEmailRows().filter((r) => !r.sent && r.email && !r.is_off_day);
   if (!queue.length) return;
   if (!confirm(`Send daily emails to ${queue.length} unsent students for ${state.emDate}?`)) return;
-
   state.batchRunning = true;
   $("sendAllUnsentBtn").disabled = true;
-  $("batchProgressWrap").classList.remove("hidden");
-
-  let okCnt = 0;
-  let failCnt = 0;
+  $("batchProgressWrap").style.display = "block";
+  let ok = 0, fail = 0;
   for (let i = 0; i < queue.length; i++) {
     const r = queue[i];
     $("batchProgressText").textContent = `Sending ${i + 1} / ${queue.length}: ${r.full_name}…`;
     $("batchProgressFill").style.width = `${Math.round(((i + 1) / queue.length) * 100)}%`;
     try {
-      await api("/api/admin/email-log", {
+      const res = await fetch("/api/admin/email-log", {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ source_id: r.source_id, student_id: r.id, date: state.emDate }),
       });
+      if (!res.ok) throw new Error("fail");
       r.sent = true;
-      okCnt++;
-    } catch {
-      failCnt++;
-    }
+      ok++;
+    } catch { fail++; }
   }
-
   state.batchRunning = false;
-  $("batchProgressText").textContent = `Done: ${okCnt} sent${failCnt ? `, ${failCnt} failed` : ""}.`;
-  renderEmailLogList();
-  showToast(`Batch complete: ${okCnt} sent`, failCnt ? "err" : "ok");
+  $("batchProgressText").textContent = `Done: ${ok} sent${fail ? `, ${fail} failed` : ""}.`;
+  renderEmailLog();
+  showToast(`Batch done: ${ok} sent`, fail ? "err" : "ok");
 });
 
-// ============================================================================
-// 1-CLICK FULL-DB BACKUP MODAL
-// ============================================================================
-function renderBackupModalButtons() {
-  $("backupProgramBtns").innerHTML = (state.sources || [])
-    .map(
-      (s) =>
-        `<a class="btn btn-outline btn-block" style="text-decoration:none;border-color:${esc(s.color)};color:${esc(s.color)};" href="/api/admin/backup?source_id=${encodeURIComponent(s.id)}">⬇️ Download ${esc(s.label)} Backup (.json)</a>`
-    )
-    .join("");
-}
-
-$("openBackupBtn").addEventListener("click", () => $("backupModal").classList.add("open"));
-$("closeBackupBtn").addEventListener("click", () => $("backupModal").classList.remove("open"));
-
-// Boot Admin Portal (Jadeed Pages default!)
-loadJadeedPages();
-
+// Boot: Jadeed Pages default + background directory preload
+updatePrintVisibility();
+loadJadeedPages(3, false);
+loadDirectory(false);

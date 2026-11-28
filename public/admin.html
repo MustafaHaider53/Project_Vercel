@@ -1,208 +1,920 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0E6B50" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#074332" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MSB USR" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="/styles.css" />
-  <title>MSB Collective Admin USR Portal</title>
+  <title>MSB Collective USR — Admin Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --emerald-dark: #074332;
+      --emerald: #0E6B50;
+      --emerald-soft: #ecfdf5;
+      --gold: #D4AF37;
+      --bg: #f3f6f5;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --mur-fg: #0369a1;
+      --mur-bg: #e0f2fe;
+      --jh-fg: #b45309;
+      --jh-bg: #fef3c7;
+      --jd-fg: #15803d;
+      --jd-bg: #dcfce7;
+      --absent-fg: #b91c1c;
+      --absent-bg: #fef2f2;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      max-width: 100vw;
+      overflow-x: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 14px;
+      line-height: 1.35;
+      overscroll-behavior-y: none;
+    }
+
+    /* Sticky Top App Header + 3-Tab Switcher */
+    .topbar {
+      background: linear-gradient(135deg, var(--emerald-dark) 0%, var(--emerald) 100%);
+      color: #fff;
+      padding: 9px 12px;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      box-shadow: 0 2px 10px rgba(7, 67, 50, 0.24);
+    }
+    .topbar-inner { max-width: 1120px; margin: 0 auto; }
+    .topbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .brand-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: rgba(212, 175, 55, 0.22);
+      border: 1px solid rgba(212, 175, 55, 0.65);
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-family: 'Outfit', sans-serif;
+      font-weight: 800;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .brand-sub { font-size: 10px; color: rgba(255, 255, 255, 0.8); font-weight: 500; }
+    .top-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .icon-btn {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #fff;
+      border-radius: 8px;
+      height: 30px;
+      padding: 0 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+    .icon-btn:active { transform: scale(0.96); background: rgba(255, 255, 255, 0.24); }
+    .icon-btn.hidden { display: none; }
+
+    /* 3-Tab Segmented Switcher */
+    .main-tabs {
+      margin-top: 8px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      background: rgba(0, 0, 0, 0.22);
+      padding: 3px;
+      border-radius: 10px;
+    }
+    .main-tab {
+      border: none;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.82);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 6px 4px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      white-space: nowrap;
+      transition: all 0.14s;
+    }
+    .main-tab.active {
+      background: #fff;
+      color: var(--emerald-dark);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
+    }
+
+    .container { max-width: 1120px; margin: 0 auto; padding: 10px 8px 44px 8px; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Back-to-Jadeed drill-down banner */
+    .drill-back { display: none; margin-bottom: 8px; }
+    .drill-back.visible { display: flex; }
+    .drill-back-btn {
+      border: 1px solid #a7f3d0;
+      background: var(--emerald-soft);
+      color: var(--emerald-dark);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* Search / Filter Card */
+    .search-card {
+      background: var(--surface);
+      border-radius: 14px;
+      padding: 10px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+      border: 1px solid var(--border);
+      position: relative;
+      z-index: 30;
+    }
+    .search-input-wrap { position: relative; display: flex; align-items: center; }
+    .search-icon { position: absolute; left: 12px; color: var(--muted); font-size: 14px; pointer-events: none; }
+    .search-input {
+      width: 100%;
+      height: 40px;
+      padding: 0 34px 0 36px;
+      border-radius: 10px;
+      border: 1.5px solid #cbd5e1;
+      background: #f8fafc;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink);
+      outline: none;
+    }
+    .search-input:focus {
+      border-color: var(--emerald);
+      background: #fff;
+      box-shadow: 0 0 0 3px rgba(14, 107, 80, 0.14);
+    }
+    .clear-btn {
+      position: absolute;
+      right: 8px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: none;
+      background: #e2e8f0;
+      color: #475569;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    .clear-btn.visible { display: flex; }
+
+    /* Program Filter Pills */
+    .pills-row {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-top: 8px;
+      scrollbar-width: none;
+    }
+    .pills-row::-webkit-scrollbar { display: none; }
+    .pill {
+      border: 1.5px solid var(--border);
+      background: #fff;
+      color: #1e293b;
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 11.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .pill .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .pill.active {
+      background: var(--pill-color, var(--emerald-dark));
+      color: #fff;
+      border-color: var(--pill-color, var(--emerald-dark));
+    }
+    .pill.active .dot { background: #fff !important; }
+    .pill .cnt { opacity: 0.85; font-weight: 600; font-size: 10.5px; }
+
+    /* Search Dropdown */
+    .search-results {
+      display: none;
+      margin-top: 8px;
+      max-height: 52vh;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+    }
+    .search-results.open { display: block; }
+    .result-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-bottom: 1px solid #f1f5f9;
+      cursor: pointer;
+    }
+    .result-item:last-child { border-bottom: none; }
+    .result-item:hover, .result-item:active { background: var(--emerald-soft); }
+    .res-name { font-weight: 600; font-size: 13.5px; color: var(--ink); }
+    .res-its {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .school-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2.5px 7px;
+      border-radius: 999px;
+      color: #fff;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .class-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 1.5px 6px;
+      border-radius: 5px;
+      font-size: 9.5px;
+      font-weight: 700;
+      background: #fef9c3;
+      color: #854d0e;
+      border: 1px solid #fde047;
+      white-space: nowrap;
+      line-height: 1.25;
+    }
+    .teacher-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 1.5px 6px;
+      border-radius: 5px;
+      font-size: 9.5px;
+      font-weight: 700;
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+      white-space: nowrap;
+      line-height: 1.25;
+    }
+    .no-results { padding: 16px; text-align: center; color: var(--muted); font-size: 13px; }
+
+    /* Recent Students Strip */
+    .recent-wrap { margin-top: 8px; display: none; }
+    .recent-wrap.visible { display: block; }
+    .recent-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; }
+    .recent-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .recent-clear { border: none; background: none; color: var(--muted); font-size: 10.5px; font-weight: 600; cursor: pointer; padding: 0; }
+    .recent-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+    .recent-chips::-webkit-scrollbar { display: none; }
+    .recent-chip {
+      border: 1px solid #dbe4e0;
+      background: #fff;
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #1e293b;
+      white-space: nowrap;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .recent-chip.active { border-color: var(--emerald); background: var(--emerald-soft); color: var(--emerald-dark); }
+    .recent-chip .r-dot { width: 6px; height: 6px; border-radius: 50%; }
+
+    .warn-banner {
+      display: none;
+      margin-top: 8px;
+      padding: 7px 10px;
+      border-radius: 9px;
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      color: #92400e;
+      font-size: 11.5px;
+      font-weight: 500;
+    }
+    .warn-banner.visible { display: block; }
+
+    .empty-state {
+      margin-top: 14px;
+      background: var(--surface);
+      border: 1px dashed #cbd5e1;
+      border-radius: 14px;
+      padding: 28px 16px;
+      text-align: center;
+      color: var(--muted);
+    }
+    .empty-state .big-ico { font-size: 30px; margin-bottom: 6px; }
+    .empty-state h3 { margin: 0 0 4px 0; color: var(--ink); font-size: 15px; }
+    .empty-state p { margin: 0; font-size: 12.5px; }
+
+    /* Report Card Shared */
+    .report-card {
+      margin-top: 10px;
+      background: var(--surface);
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+      overflow: hidden;
+      display: none;
+    }
+    .report-card.visible { display: block; }
+
+    .student-banner {
+      background: linear-gradient(135deg, #074332 0%, #0E6B50 100%);
+      color: #fff;
+      padding: 11px 12px 10px 12px;
+    }
+    .student-banner-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .st-name { font-family: 'Outfit', sans-serif; font-weight: 800; font-size: 16px; line-height: 1.2; }
+    .st-meta {
+      margin-top: 4px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.9);
+    }
+    .st-its-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-weight: 600;
+    }
+    .st-class-pill {
+      background: rgba(212, 175, 55, 0.28);
+      border: 1px solid rgba(253, 224, 71, 0.55);
+      color: #fef9c3;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-weight: 700;
+    }
+
+    /* Compact Jadeed KPI Card (Student USR) */
+    .kpi-grid { display: flex; justify-content: flex-end; flex-shrink: 0; }
+    .kpi-box {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      border-radius: 9px;
+      padding: 5px 12px;
+      text-align: center;
+      min-width: 68px;
+    }
+    .kpi-lbl { font-size: 9px; text-transform: uppercase; letter-spacing: 0.03em; color: rgba(255, 255, 255, 0.78); font-weight: 700; }
+    .kpi-val { font-family: 'Outfit', sans-serif; font-size: 15px; font-weight: 800; color: #fff; margin-top: 1px; white-space: nowrap; }
+    .kpi-sub { font-size: 9px; color: #fde68a; font-weight: 600; }
+
+    /* 4-Col Summary Strip */
+    .jp-kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+      margin-top: 8px;
+    }
+    .jp-kpi {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 8px;
+      padding: 5px 4px;
+      text-align: center;
+    }
+
+    /* Controls Bar */
+    .controls-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 8px 10px;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .month-pills { display: flex; align-items: center; gap: 5px; overflow-x: auto; scrollbar-width: none; }
+    .month-pills::-webkit-scrollbar { display: none; }
+    .m-pill {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #334155;
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .m-pill.active {
+      background: var(--emerald);
+      color: #fff;
+      border-color: var(--emerald);
+      box-shadow: 0 1px 4px rgba(14, 107, 80, 0.28);
+    }
+    .older-select {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #334155;
+      border-radius: 8px;
+      padding: 5px 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .view-toggle {
+      display: inline-flex;
+      background: #e2e8f0;
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+      margin-left: auto;
+    }
+    .vt-btn {
+      border: none;
+      background: transparent;
+      color: #475569;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .vt-btn.active { background: #fff; color: var(--emerald-dark); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+
+    .loading-box { padding: 36px 16px; text-align: center; color: var(--muted); font-weight: 600; font-size: 13px; }
+    .spinner {
+      width: 24px; height: 24px;
+      border: 3px solid #e2e8f0; border-top-color: var(--emerald);
+      border-radius: 50%; animation: spin 0.7s linear infinite;
+      margin: 0 auto 8px auto;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+    /* USR Table (EXACT Original Design) */
+    table.usr-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+    table.usr-table.mode-compact { min-width: 340px; }
+    table.usr-table.mode-full { min-width: 720px; table-layout: auto; }
+    .usr-table thead th {
+      position: sticky; top: 0; z-index: 5;
+      font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.02em;
+      padding: 6px 4px; border-bottom: 1.5px solid #cbd5e1; text-align: center;
+    }
+    .th-date { background: #f1f5f9; color: #334155; width: 48px; }
+    .th-mur  { background: var(--mur-bg); color: var(--mur-fg); border-left: 2px solid #bae6fd; }
+    .th-jh   { background: var(--jh-bg); color: var(--jh-fg); border-left: 2px solid #fde68a; }
+    .th-jd   { background: var(--jd-bg); color: var(--jd-fg); border-left: 2px solid #bbf7d0; }
+    .th-sub  { font-size: 9px !important; padding: 4px 3px !important; background: #f8fafc; color: #475569; }
+    .usr-table tbody td {
+      padding: 5px 4px; border-bottom: 1px solid #e2e8f0; vertical-align: middle;
+      font-size: 11px; word-wrap: break-word; overflow-wrap: anywhere;
+    }
+    .usr-table tbody tr.week-end td { border-bottom: 2px solid #94a3b8; }
+    .date-cell {
+      position: sticky; left: 0; z-index: 3; background: #f8fafc; text-align: center;
+      width: 48px; border-right: 1px solid #cbd5e1; padding: 4px 2px !important;
+    }
+    .d-num { font-weight: 800; font-size: 11.5px; color: var(--emerald-dark); line-height: 1.1; }
+    .d-dow { font-size: 9px; font-weight: 600; color: var(--muted); line-height: 1.1; margin-top: 1px; }
+    .d-tch { font-size: 8px; font-weight: 700; color: #1d4ed8; margin-top: 2px; line-height: 1.1; }
+
+    .col-mur { border-left: 2px solid #e0f2fe; }
+    .col-jh  { border-left: 2px solid #fef3c7; }
+    .col-jd  { border-left: 2px solid #dcfce7; }
+
+    .entry-stack { display: flex; flex-direction: column; gap: 4px; }
+    .entry-item { line-height: 1.2; }
+    .entry-surah { font-weight: 700; font-size: 10.5px; color: var(--ink); display: block; }
+    .entry-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
+    .pg-tag { font-size: 9.5px; font-weight: 600; color: #475569; background: #f1f5f9; padding: 0.5px 4px; border-radius: 4px; white-space: nowrap; }
+    .grade { font-size: 9.5px; font-weight: 800; padding: 0.5px 4px; border-radius: 4px; white-space: nowrap; }
+    .grade-exc { background: #dcfce7; color: #166534; }
+    .grade-ok  { background: #fef3c7; color: #92400e; }
+    .grade-low { background: #fee2e2; color: #991b1b; }
+    .flag-tag {
+      font-size: 8.5px; font-weight: 700; padding: 0.5px 3px; border-radius: 3px;
+      background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; white-space: nowrap;
+    }
+    .mist-tag {
+      font-size: 8.5px; font-weight: 700; padding: 0.5px 3px; border-radius: 3px;
+      background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; white-space: nowrap;
+    }
+    .no-jadeed-box {
+      background: #fef9c3; color: #854d0e; font-size: 9.5px; font-weight: 700;
+      font-style: italic; padding: 3px 4px; border-radius: 5px; text-align: center;
+    }
+    .dash { color: #cbd5e1; text-align: center; display: block; font-size: 11px; }
+    .absent-cell {
+      background: var(--absent-bg); color: var(--absent-fg); text-align: center;
+      font-weight: 700; font-style: italic; font-size: 11px; padding: 6px !important;
+    }
+    .weekend-cell {
+      background: #f8fafc; color: #94a3b8; text-align: center;
+      font-style: italic; font-size: 10px; padding: 4px !important;
+    }
+
+    /* Collective Jadeed Pages Table (EXACT Original Design) */
+    table.jp-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+    table.jp-table.cols-3 { table-layout: fixed; min-width: 340px; }
+    table.jp-table.cols-6 { min-width: 540px; }
+    .jp-table thead th {
+      background: #f1f5f9; color: #334155; font-size: 10px; font-weight: 800;
+      text-transform: uppercase; letter-spacing: 0.02em; padding: 7px 3px;
+      border-bottom: 1.5px solid #cbd5e1; text-align: center; white-space: nowrap;
+    }
+    .jp-table thead th.th-st { text-align: left; padding-left: 6px; position: sticky; left: 0; z-index: 4; background: #f1f5f9; }
+    .jp-table thead th.th-tot { background: #dcfce7; color: #14532d; border-left: 1.5px solid #bbf7d0; }
+    .jp-table tbody tr { cursor: pointer; background: #fff; transition: background 0.1s; }
+    .jp-table tbody tr:nth-child(even) { background: #fafcfb; }
+    .jp-table tbody tr:hover, .jp-table tbody tr:active { background: var(--emerald-soft); }
+    .jp-table tbody td {
+      padding: 6px 3px; border-bottom: 1px solid #e2e8f0; vertical-align: middle;
+      text-align: center; font-size: 11.5px;
+    }
+    .jp-rank { font-size: 10px; font-weight: 700; color: var(--muted); width: 24px; padding: 4px 2px !important; }
+    .jp-st-cell { text-align: left !important; padding-left: 5px !important; padding-right: 4px !important; position: sticky; left: 0; z-index: 2; background: inherit; }
+    .jp-st-name { font-weight: 700; font-size: 12px; color: var(--ink); line-height: 1.25; display: block; }
+    .jp-st-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+    .jp-school-tag {
+      display: inline-flex; align-items: center; padding: 1.5px 6px; border-radius: 5px;
+      font-size: 9.5px; font-weight: 800; color: #fff; white-space: nowrap; line-height: 1.25;
+    }
+    .jp-jadeed-tag {
+      display: inline-flex; align-items: center; gap: 3px; padding: 1.5px 6px; border-radius: 5px;
+      font-size: 9.5px; font-weight: 700; background: #ecfdf5; color: #065f46;
+      border: 1px solid #86efac; white-space: nowrap; line-height: 1.25;
+    }
+    .jp-jadeed-tag.none { background: #f1f5f9; color: #64748b; border-color: #cbd5e1; font-weight: 600; }
+    .jp-pg { display: inline-block; min-width: 24px; padding: 2px 5px; border-radius: 6px; font-weight: 700; font-size: 11px; }
+    .jp-pg-high { background: #dcfce7; color: #166534; }
+    .jp-pg-mid  { background: #fef3c7; color: #92400e; }
+    .jp-pg-zero { background: #fef2f2; color: #dc2626; font-weight: 600; opacity: 0.78; }
+    .jp-tot-cell { border-left: 1.5px solid #e2e8f0; background: rgba(236, 253, 245, 0.55); }
+    .jp-tot-badge {
+      display: inline-block; min-width: 28px; padding: 2.5px 6px; border-radius: 7px;
+      font-family: 'Outfit', sans-serif; font-weight: 800; font-size: 12px;
+      background: var(--emerald-dark); color: #fff;
+    }
+    .jp-tot-badge.zero { background: #fee2e2; color: #b91c1c; }
+
+    .table-footer-note {
+      padding: 8px 10px; font-size: 11px; color: var(--muted); background: #f8fafc;
+      border-top: 1px solid var(--border); display: flex; justify-content: space-between;
+      align-items: center; flex-wrap: wrap; gap: 6px;
+    }
+
+    /* Email Log Tab Styles (Matching USR Palette) */
+    .em-controls-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .em-input {
+      width: 100%;
+      height: 36px;
+      padding: 0 10px;
+      border-radius: 9px;
+      border: 1.5px solid #cbd5e1;
+      background: #f8fafc;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .em-btn {
+      border: none;
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .em-btn-primary { background: var(--emerald); color: #fff; }
+    .em-btn-subtle { background: #e2e8f0; color: #334155; }
+    .em-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .em-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 10px;
+      border-bottom: 1px solid #e2e8f0;
+      background: #fff;
+    }
+    .em-row:nth-child(even) { background: #fafcfb; }
+    .act-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+    .act-pill { font-size: 10px; font-weight: 700; padding: 1.5px 6px; border-radius: 5px; }
+    .act-pill.yes { background: #dcfce7; color: #166534; }
+    .act-pill.no { background: #f1f5f9; color: #94a3b8; }
+    .badge-sent { background: #dcfce7; color: #166534; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; display: inline-block; }
+    .badge-unsent { background: #fef3c7; color: #92400e; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; display: inline-block; }
+    .badge-absent { background: #fee2e2; color: #991b1b; font-size: 9.5px; font-weight: 700; padding: 1.5px 6px; border-radius: 5px; }
+    .progress-track { width: 100%; height: 7px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .progress-fill { height: 100%; background: var(--emerald); transition: width 0.2s; }
+
+    /* Toast & Backup Modal */
+    .toast {
+      position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+      background: #0f172a; color: #fff; padding: 10px 15px; border-radius: 12px;
+      font-size: 12.5px; font-weight: 600; z-index: 1000; display: none;
+      width: min(92vw, 380px); text-align: center; box-shadow: 0 6px 20px rgba(0,0,0,0.25);
+    }
+    .toast.show { display: block; }
+    .toast.ok { background: var(--emerald-dark); }
+    .toast.err { background: #b91c1c; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 900;
+      display: none; align-items: center; justify-content: center; padding: 14px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 400px; background: #fff; border-radius: 14px;
+      border: 1.5px solid var(--gold); padding: 16px;
+    }
+    .backup-link {
+      display: block; text-align: center; text-decoration: none;
+      padding: 10px 12px; border-radius: 10px; font-weight: 700; font-size: 13px;
+      border: 1.5px solid var(--emerald); color: var(--emerald); background: #fff;
+    }
+
+    @media (min-width: 720px) {
+      .container { padding: 14px 16px 48px 16px; }
+      .usr-table tbody td { padding: 7px 8px; font-size: 12px; }
+      .entry-surah { font-size: 12px; }
+      .pg-tag, .grade { font-size: 10.5px; padding: 1px 6px; }
+      .date-cell, .th-date { width: 64px; }
+      .d-num { font-size: 13px; }
+      .d-dow { font-size: 10.5px; }
+      .kpi-val { font-size: 16px; }
+      .jp-st-name { font-size: 13.5px; }
+      .jp-school-tag, .jp-jadeed-tag, .class-tag, .teacher-tag { font-size: 10.5px; padding: 2px 7px; }
+      .jp-table tbody td { padding: 8px 6px; font-size: 12.5px; }
+      .jp-pg { min-width: 34px; font-size: 12px; padding: 3px 7px; }
+      .jp-tot-badge { min-width: 38px; font-size: 13px; padding: 3px 8px; }
+    }
+
+    @media print {
+      body { background: #fff; }
+      .topbar, .search-card, .controls-bar, .warn-banner, .table-footer-note, .drill-back, .toast, .modal-backdrop { display: none !important; }
+      .container { padding: 0; max-width: 100%; }
+      .report-card { margin: 0; border: none; box-shadow: none; }
+      .student-banner, .jp-pg, .jp-tot-badge { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .table-scroll { overflow: visible !important; }
+      table.usr-table, table.jp-table { min-width: 100% !important; }
+    }
+  </style>
 </head>
 <body>
   <div id="toast" class="toast"></div>
 
+  <!-- Sticky Top Bar + 3-Tab Switcher (Exact Original USR Aesthetic) -->
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand-group">
-        <span class="brand-title">MSB Admin</span>
-        <span class="prog-pill">4-School USR</span>
+      <div class="topbar-row">
+        <div class="brand">
+          <div class="brand-icon">📑</div>
+          <div>
+            <div class="brand-title">MSB Collective USR</div>
+            <div class="brand-sub" id="directoryStatus">Loading all schools...</div>
+          </div>
+        </div>
+        <div class="top-actions">
+          <button class="icon-btn" id="openBackupBtn" title="Full DB Backup">💾</button>
+          <button class="icon-btn" id="printBtn" title="Print / Save PDF">🖨️</button>
+          <button class="icon-btn" id="refreshBtn" title="Refresh data">🔄</button>
+        </div>
       </div>
-      <div class="top-actions">
-        <button id="openBackupBtn" class="btn-ghost-light" type="button">💾 Backup</button>
-        <button id="refreshBtn" class="btn-ghost-light" type="button">↻</button>
-      </div>
+
+      <nav class="main-tabs" role="tablist" aria-label="Report views">
+        <button class="main-tab active" id="tabBtnJpages" role="tab" aria-selected="true">📊 Jadeed Pages</button>
+        <button class="main-tab" id="tabBtnUsr" role="tab" aria-selected="false">🔍 Student USR</button>
+        <button class="main-tab" id="tabBtnEmail" role="tab" aria-selected="false">✉️ Email Log</button>
+      </nav>
     </div>
   </header>
 
-  <main class="app-shell wide">
-    <!-- Main 3-Tab Switcher (Default: Jadeed Pages!) -->
-    <div class="seg-tabs cols-3 no-print">
-      <button id="admTabJp" class="seg-tab active" type="button">📊 Jadeed Pages</button>
-      <button id="admTabUsr" class="seg-tab" type="button">🔍 Student USR</button>
-      <button id="admTabEmail" class="seg-tab" type="button">✉️ Email Log</button>
-    </div>
+  <main class="container">
 
-    <div id="admWarnings" class="alert-box alert-warn hidden"></div>
-
-    <!-- =================================================================== -->
-    <!-- TAB 1: COLLECTIVE JADEED PAGES REPORT (DEFAULT)                     -->
-    <!-- =================================================================== -->
-    <section id="panelJp">
-      <div class="kpi-grid cols-4">
-        <div class="kpi-card">
-          <div class="kpi-label">Students</div>
-          <div id="jpKpiStudents" class="kpi-val">—</div>
+    <!-- ==================== TAB 1: COLLECTIVE JADEED PAGES (DEFAULT) ==================== -->
+    <div class="tab-panel active" id="panelJpages">
+      <section class="search-card">
+        <div class="search-input-wrap">
+          <span class="search-icon">🔎</span>
+          <input type="search" id="jpFilterInput" class="search-input" placeholder="Filter by student name, class, teacher, or ITS..." autocomplete="off" />
+          <button class="clear-btn" id="jpClearFilterBtn" aria-label="Clear filter">×</button>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Total Pages</div>
-          <div id="jpKpiTotal" class="kpi-val">—</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Active</div>
-          <div id="jpKpiActive" class="kpi-val">—</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Avg / Student</div>
-          <div id="jpKpiAvg" class="kpi-val">—</div>
-        </div>
-      </div>
+        <div class="pills-row" id="jpSourcePills"></div>
+        <div class="warn-banner" id="jpWarnBanner"></div>
+      </section>
 
-      <div class="card no-print">
-        <input id="jpSearch" class="input" type="search" placeholder="Filter by student name, class, or ITS…" autocomplete="off" />
+      <section class="report-card visible" id="jpCard">
+        <div class="student-banner">
+          <div class="student-banner-top">
+            <div>
+              <div class="st-name">Collective Jadeed Pages</div>
+              <div class="st-meta"><span id="jpRangeLabel">Last 3 Months • All Schools</span></div>
+            </div>
+          </div>
+          <div class="jp-kpi-strip" id="jpKpiStrip"></div>
+        </div>
 
-        <div id="jpSchoolPills" class="sipara-row" style="margin-top:9px;"></div>
-
-        <div class="two-col" style="margin-top:6px;">
-          <select id="jpTeacherFilter" class="select" style="min-height:36px;padding:5px 8px;font-size:12.5px;">
+        <div class="controls-bar">
+          <div class="month-pills" id="jpSortPills">
+            <button class="m-pill active" data-sort="total">Total ↓</button>
+            <button class="m-pill" data-sort="current" id="jpSortCurrentBtn">Curr Mo ↓</button>
+            <button class="m-pill" data-sort="zero">0 First</button>
+            <button class="m-pill" data-sort="az">A–Z</button>
+          </div>
+          <select id="jpTeacherSelect" class="older-select" aria-label="Filter by teacher">
             <option value="">All Teachers</option>
           </select>
-          <select id="jpSortSelect" class="select" style="min-height:36px;padding:5px 8px;font-size:12.5px;">
-            <option value="total_desc">Sort: Total Pages ↓</option>
-            <option value="curr_desc">Sort: Current Month ↓</option>
-            <option value="zero_first">Sort: 0 Pages First</option>
-            <option value="name_asc">Sort: Name A–Z</option>
+          <div class="view-toggle" role="group" aria-label="Months range">
+            <button class="vt-btn active" id="jpBtn3m" data-m="3">3 Mo</button>
+            <button class="vt-btn" id="jpBtn6m" data-m="6">6 Mo</button>
+          </div>
+        </div>
+
+        <div id="jpBody">
+          <div class="loading-box"><div class="spinner"></div>Loading all students' Jadeed pages...</div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== TAB 2: STUDENT USR (ORIGINAL REPORT STYLE) ==================== -->
+    <div class="tab-panel" id="panelUsr">
+      <div class="drill-back" id="drillBackWrap">
+        <button class="drill-back-btn" id="drillBackBtn">← Back to Jadeed Pages</button>
+      </div>
+
+      <section class="search-card">
+        <div class="search-input-wrap">
+          <span class="search-icon">🔍</span>
+          <input type="search" id="searchInput" class="search-input" placeholder="Search student name, class, or 8-digit ITS..." autocomplete="off" />
+          <button class="clear-btn" id="clearSearchBtn" aria-label="Clear search">×</button>
+        </div>
+        <div class="pills-row" id="sourcePills"></div>
+        <div class="search-results" id="searchResults"></div>
+        <div class="recent-wrap" id="recentWrap">
+          <div class="recent-header">
+            <span class="recent-label">Recent Searches</span>
+            <button class="recent-clear" id="clearRecentBtn">Clear</button>
+          </div>
+          <div class="recent-chips" id="recentChips"></div>
+        </div>
+        <div class="warn-banner" id="warnBanner"></div>
+      </section>
+
+      <section class="empty-state" id="emptyState">
+        <div class="big-ico">⚡</div>
+        <h3>Instant Student USR Lookup</h3>
+        <p>Type any student's <strong>name</strong>, <strong>class</strong>, or <strong>ITS</strong> above — or tap any row in <strong>📊 Jadeed Pages</strong>.</p>
+      </section>
+
+      <section class="report-card" id="reportCard">
+        <div class="student-banner">
+          <div class="student-banner-top">
+            <div>
+              <div class="st-name" id="stName">—</div>
+              <div class="st-meta">
+                <span class="st-its-pill" id="stIts">ITS: —</span>
+                <span class="st-class-pill" id="stClass" style="display:none;">—</span>
+                <span class="school-badge" id="stSchool">—</span>
+                <span id="stMonthLabel"></span>
+              </div>
+            </div>
+            <div class="kpi-grid" id="kpiGrid"></div>
+          </div>
+        </div>
+
+        <div class="controls-bar">
+          <div class="month-pills" id="monthPills"></div>
+          <div class="view-toggle" role="group" aria-label="Table layout">
+            <button class="vt-btn active" id="btnModeCompact" data-mode="compact">Fit</button>
+            <button class="vt-btn" id="btnModeFull" data-mode="full">Full 10-Col</button>
+          </div>
+        </div>
+
+        <div id="usrBody"></div>
+      </section>
+    </div>
+
+    <!-- ==================== TAB 3: DAILY EMAIL & ACTIVITY LOG ==================== -->
+    <div class="tab-panel" id="panelEmail">
+      <section class="search-card">
+        <div class="em-controls-grid">
+          <input type="date" id="emDate" class="em-input" />
+          <select id="emStatusFilter" class="em-input">
+            <option value="all">All Students</option>
+            <option value="unsent">Unsent Only</option>
+            <option value="absent">Absent Only</option>
+            <option value="present">Present Only</option>
+            <option value="sent">Sent Only</option>
+            <option value="no_email">Missing Email</option>
           </select>
         </div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;">
-          <div class="sipara-row" style="margin:0;">
-            <button type="button" class="chip active" data-jp-months="3">3 Months</button>
-            <button type="button" class="chip" data-jp-months="6">6 Months</button>
-          </div>
-          <span id="jpCountBadge" class="small muted">Loading…</span>
+        <div class="search-input-wrap">
+          <span class="search-icon">🔍</span>
+          <input type="search" id="emSearch" class="search-input" placeholder="Search name, class, or teacher..." autocomplete="off" />
+          <button class="clear-btn" id="emClearBtn" aria-label="Clear">×</button>
         </div>
-      </div>
+        <div class="pills-row" id="emSourcePills"></div>
+        <div class="warn-banner" id="emWarnBanner"></div>
+      </section>
 
-      <div class="card" style="padding:8px 6px;">
-        <div id="jpTableWrap">
-          <div class="muted small" style="padding:20px;text-align:center;">Loading 4-school Jadeed Pages…</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================== -->
-    <!-- TAB 2: STUDENT USR (3-IN-1 MONTHLY REPORT)                          -->
-    <!-- =================================================================== -->
-    <section id="panelUsr" class="hidden">
-      <div class="card no-print">
-        <div style="display:flex;align-items:center;gap:8px;">
-          <button id="usrBackBtn" class="btn btn-subtle btn-sm hidden" type="button">← Back</button>
-          <input id="usrSearch" class="input" type="search" placeholder="Search any student by name, class, or ITS…" autocomplete="off" />
-        </div>
-        <div id="usrSearchResults" class="student-list hidden" style="max-height:260px;"></div>
-        <div id="usrRecentsWrap" class="hidden" style="margin-top:8px;">
-          <div class="small muted" style="font-weight:700;margin-bottom:4px;">RECENT</div>
-          <div id="usrRecentsChips" class="sipara-row"></div>
-        </div>
-      </div>
-
-      <div id="usrDetailWrap" class="hidden">
-        <!-- Student Header Banner (Compact — Jadeed KPI + Program + Class) -->
-        <div class="card" style="border:1.5px solid var(--gold);">
-          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
-            <div style="min-width:0;">
-              <div id="usrStName" style="font-size:16px;font-weight:800;color:var(--ink);">—</div>
-              <div id="usrStBadges" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px;"></div>
+      <section class="report-card visible">
+        <div class="student-banner">
+          <div class="student-banner-top">
+            <div>
+              <div class="st-name">Daily Email & Activity Log</div>
+              <div class="st-meta"><span id="emDateLabel">Today</span></div>
             </div>
-            <div style="text-align:right;flex-shrink:0;">
-              <div class="kpi-label">Jadeed</div>
-              <div id="usrJadeedKpi" style="font-size:20px;font-weight:800;color:var(--emerald);">0</div>
-            </div>
+            <button class="icon-btn" id="sendAllUnsentBtn" style="background:rgba(212,175,55,0.28);border-color:rgba(253,224,71,0.7);">⚡ Send All (0)</button>
           </div>
-
-          <!-- Month Navigation & Print -->
-          <div class="no-print" style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
-            <button id="usrPrevMonth" class="btn btn-subtle btn-sm" type="button">‹ Prev</button>
-            <strong id="usrMonthLabel" style="color:var(--emerald);font-size:13.5px;">—</strong>
-            <button id="usrNextMonth" class="btn btn-subtle btn-sm" type="button">Next ›</button>
-          </div>
-          <div class="no-print" style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:8px;">
-            <span id="usrAttNote" class="small muted"></span>
-            <button id="usrPrintBtn" class="btn btn-outline btn-sm" type="button">🖨️ Print A4</button>
-          </div>
+          <div class="jp-kpi-strip" id="emKpiStrip"></div>
         </div>
 
-        <div class="card" style="padding:8px 6px;">
-          <div id="usrTableWrap"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================== -->
-    <!-- TAB 3: COLLECTIVE DAILY EMAIL & ACTIVITY LOG (NEW!)                 -->
-    <!-- =================================================================== -->
-    <section id="panelEmail" class="hidden">
-      <div class="kpi-grid cols-4">
-        <div class="kpi-card">
-          <div class="kpi-label">Total</div>
-          <div id="emKpiTotal" class="kpi-val">—</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Present</div>
-          <div id="emKpiPresent" class="kpi-val">—</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Absent</div>
-          <div id="emKpiAbsent" class="kpi-val" style="color:var(--danger);">—</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Emails Sent</div>
-          <div id="emKpiSent" class="kpi-val">—</div>
-        </div>
-      </div>
-
-      <div class="card no-print">
-        <div class="two-col">
-          <div class="field" style="margin-bottom:6px;">
-            <label for="emDate">Activity Date</label>
-            <input id="emDate" class="input" type="date" style="min-height:38px;padding:6px 8px;" />
-          </div>
-          <div class="field" style="margin-bottom:6px;">
-            <label for="emStatusFilter">Status Filter</label>
-            <select id="emStatusFilter" class="select" style="min-height:38px;padding:6px 8px;font-size:12.5px;">
-              <option value="all">All Students</option>
-              <option value="unsent">Unsent Only</option>
-              <option value="absent">Absent Only</option>
-              <option value="present">Present Only</option>
-              <option value="sent">Sent Only</option>
-              <option value="no_email">Missing Email</option>
-            </select>
-          </div>
-        </div>
-
-        <input id="emSearch" class="input" type="search" placeholder="Search name, class, or teacher…" autocomplete="off" />
-        <div id="emSchoolPills" class="sipara-row" style="margin-top:8px;"></div>
-
-        <button id="sendAllUnsentBtn" class="btn btn-primary btn-block" type="button" style="margin-top:8px;">⚡ Send All Unsent (0)</button>
-        <div id="batchProgressWrap" class="hidden" style="margin-top:8px;">
-          <div id="batchProgressText" class="small muted"></div>
+        <div id="batchProgressWrap" style="display:none;padding:8px 10px;background:#f8fafc;border-bottom:1px solid var(--border);">
+          <div id="batchProgressText" style="font-size:11.5px;font-weight:600;color:var(--emerald-dark);"></div>
           <div class="progress-track"><div id="batchProgressFill" class="progress-fill" style="width:0%"></div></div>
         </div>
-      </div>
 
-      <div id="emCardsList"></div>
-    </section>
+        <div id="emBody">
+          <div class="loading-box"><div class="spinner"></div>Loading daily email & activity status...</div>
+        </div>
+      </section>
+    </div>
+
   </main>
 
   <!-- 1-Click Full-DB Backup Modal -->
   <div id="backupModal" class="modal-backdrop">
     <div class="modal-box">
-      <div class="card-header">
-        <h3 class="card-title">💾 Download Full DB Backup</h3>
-        <button id="closeBackupBtn" class="btn btn-subtle btn-sm" type="button">✕</button>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+        <strong style="color:var(--emerald-dark);font-size:15px;">💾 Full Database Backup</strong>
+        <button id="closeBackupBtn" class="em-btn em-btn-subtle" type="button">✕</button>
       </div>
-      <p class="small muted" style="margin-top:0;">
-        Exports <b>all 12 tables</b> (paginated — zero 1,000-row limit) as a clean <code>.json</code> archive for your laptop or Google Drive before yearly reset.
+      <p style="margin:0 0 12px;font-size:12px;color:var(--muted);">
+        Downloads <strong>all 12 tables</strong> (paginated, no 1,000-row limit) as a <code>.json</code> archive for your laptop or Google Drive.
       </p>
       <div id="backupProgramBtns" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
@@ -211,4 +923,3 @@
   <script type="module" src="/admin.js"></script>
 </body>
 </html>
-
