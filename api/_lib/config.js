@@ -19,17 +19,47 @@ function normalizeSource(s, idx = 0) {
 }
 
 /**
+ * Builds a merged env map from process.env PLUS any multi-line KEY=VALUE block
+ * pasted into a single Vercel env var (e.g., APP_CONFIG, SUPABASE_SOURCES_JSON, etc.).
+ */
+function getMergedEnv() {
+  const merged = { ...process.env };
+  for (const [, rawVal] of Object.entries(process.env)) {
+    if (typeof rawVal !== "string") continue;
+    if (!rawVal.includes("\n") || !rawVal.includes("=")) continue;
+    if (
+      !rawVal.includes("SUPABASE_URL=") &&
+      !rawVal.includes("SUPABASE_KEY=") &&
+      !rawVal.includes("SENDER_EMAIL=")
+    ) {
+      continue;
+    }
+    for (const line of rawVal.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const eq = trimmed.indexOf("=");
+      if (eq <= 0) continue;
+      const k = trimmed.slice(0, eq).trim();
+      const v = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
+      if (k && v) merged[k] = v;
+    }
+  }
+  return merged;
+}
+
+/**
  * Single-school config for the Teacher App deployment (one Vercel project per program).
  */
 export function getPrimarySource() {
-  const url = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
-  const key = (process.env.SUPABASE_KEY || "").trim();
-  if (url && key) {
+  const env = getMergedEnv();
+  const url = (env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  const key = (env.SUPABASE_KEY || "").trim();
+  if (url && key && url.startsWith("http")) {
     return {
-      id: (process.env.PROGRAM_ID || "main").trim(),
-      label: (process.env.PROGRAM_NAME || "AMSB Hifz").trim(),
-      short: (process.env.PROGRAM_NAME || "AMSB").trim(),
-      color: (process.env.PROGRAM_COLOR || "#0E6B50").trim(),
+      id: (env.PROGRAM_ID || "main").trim(),
+      label: (env.PROGRAM_NAME || "AMSB Hifz").trim(),
+      short: (env.PROGRAM_NAME || "AMSB").trim(),
+      color: (env.PROGRAM_COLOR || "#0E6B50").trim(),
       url,
       key,
     };
@@ -55,38 +85,26 @@ export function getAllSources({ allowEmpty = false } = {}) {
 
   const addSource = (s) => {
     const norm = normalizeSource(s, sources.length);
-    if (!norm.url || !norm.key) return;
+    if (!norm.url || !norm.key || !norm.url.startsWith("http")) return;
     if (seenIds.has(norm.id)) return;
     seenIds.add(norm.id);
     sources.push(norm);
   };
 
-  const envMap = { ...process.env };
+  const envMap = getMergedEnv();
   const raw = (process.env.SUPABASE_SOURCES_JSON || "").trim();
 
-  if (raw) {
-    if (raw.startsWith("[")) {
-      let parsed;
-      try {
-        parsed = JSON.parse(raw);
-      } catch (err) {
-        throw new Error(`Invalid JSON in SUPABASE_SOURCES_JSON: ${err.message}`);
-      }
-      if (!Array.isArray(parsed)) {
-        throw new Error("SUPABASE_SOURCES_JSON must be a JSON array.");
-      }
-      for (const item of parsed) addSource(item);
-    } else if (raw.includes("=")) {
-      for (const line of raw.split(/\r?\n/)) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith("#")) continue;
-        const eq = trimmed.indexOf("=");
-        if (eq <= 0) continue;
-        const k = trimmed.slice(0, eq).trim();
-        const v = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
-        if (k && v) envMap[k] = v;
-      }
+  if (raw && raw.startsWith("[")) {
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (err) {
+      throw new Error(`Invalid JSON in SUPABASE_SOURCES_JSON: ${err.message}`);
     }
+    if (!Array.isArray(parsed)) {
+      throw new Error("SUPABASE_SOURCES_JSON must be a JSON array.");
+    }
+    for (const item of parsed) addSource(item);
   }
 
   for (const cfg of NAMED_SCHOOLS) {
@@ -119,13 +137,13 @@ export function getAllSources({ allowEmpty = false } = {}) {
   }
 
   if (sources.length === 0) {
-    const url = (process.env.SUPABASE_URL || "").trim();
-    const key = (process.env.SUPABASE_KEY || "").trim();
+    const url = (envMap.SUPABASE_URL || "").trim();
+    const key = (envMap.SUPABASE_KEY || "").trim();
     if (url && key) {
       addSource({
-        id: (process.env.PROGRAM_ID || "main").trim(),
-        label: (process.env.PROGRAM_NAME || "AMSB Hifz").trim(),
-        color: (process.env.PROGRAM_COLOR || "#0E6B50").trim(),
+        id: (envMap.PROGRAM_ID || "main").trim(),
+        label: (envMap.PROGRAM_NAME || "AMSB Hifz").trim(),
+        color: (envMap.PROGRAM_COLOR || "#0E6B50").trim(),
         url,
         key,
       });
@@ -146,26 +164,29 @@ export function getSourceById(sourceId) {
 }
 
 export function getEmailConfig() {
+  const env = getMergedEnv();
   return {
-    host: (process.env.SMTP_SERVER || "smtp.gmail.com").trim(),
-    port: parseInt(process.env.SMTP_PORT || "465", 10) || 465,
-    user: (process.env.SENDER_EMAIL || "").trim(),
-    pass: (process.env.SENDER_PASSWORD || "").trim(),
+    host: (env.SMTP_SERVER || "smtp.gmail.com").trim(),
+    port: parseInt(env.SMTP_PORT || "465", 10) || 465,
+    user: (env.SENDER_EMAIL || "").trim(),
+    pass: (env.SENDER_PASSWORD || "").trim(),
   };
 }
 
 export function getSessionSecret() {
-  const explicit = (process.env.SESSION_SECRET || "").trim();
+  const env = getMergedEnv();
+  const explicit = (env.SESSION_SECRET || "").trim();
   if (explicit) return explicit;
   const seed =
-    process.env.SUPABASE_KEY ||
-    process.env.MAIN_SUPABASE_KEY ||
+    env.SUPABASE_KEY ||
+    env.MAIN_SUPABASE_KEY ||
     process.env.SUPABASE_SOURCES_JSON ||
     "amsb-project-vercel-default-secret";
   return crypto.createHash("sha256").update(`pv-cookie-v1:${seed}`).digest("hex");
 }
 
 export function getAppMeta() {
+  const env = getMergedEnv();
   let primary = null;
   try {
     primary = getPrimarySource();
@@ -173,10 +194,10 @@ export function getAppMeta() {
     primary = null;
   }
   return {
-    app_mode: (process.env.APP_MODE || "teacher").trim().toLowerCase(),
+    app_mode: (env.APP_MODE || "teacher").trim().toLowerCase(),
     program_id: primary?.id || "main",
-    program_name: (process.env.PROGRAM_NAME || primary?.label || "AMSB Hifz").trim(),
-    program_color: (process.env.PROGRAM_COLOR || primary?.color || "#0E6B50").trim(),
+    program_name: (env.PROGRAM_NAME || primary?.label || "AMSB Hifz").trim(),
+    program_color: (env.PROGRAM_COLOR || primary?.color || "#0E6B50").trim(),
   };
 }
 
