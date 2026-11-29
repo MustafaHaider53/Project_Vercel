@@ -747,51 +747,6 @@ body {
 .wheel-col-ayah .wheel-item.is-active {
   font-size: 16.5px;
 }
-
-.jd-selected-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: 10px;
-  background: #FAF7EE;
-  border: 1px solid var(--border);
-  margin-bottom: 8px;
-}
-.jd-selected-text {
-  font-size: 12.5px;
-  font-weight: 800;
-  color: var(--emerald-dark);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.jd-nudge-group {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-.jd-nudge-btn {
-  min-width: 34px;
-  min-height: 30px;
-  padding: 0 7px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: #fff;
-  color: var(--emerald);
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
-  font-family: inherit;
-}
-.jd-nudge-btn:active {
-  background: var(--emerald);
-  color: #fff;
-  border-color: var(--emerald);
-}
 .alert-box {
   padding: 9px 11px;
   border-radius: 9px;

@@ -908,11 +908,8 @@ function updateJadeedWheelReadout() {
   const sNum = state.jadeedWheel.surahNumber;
   const ay = state.jadeedWheel.ayahNumber;
   const pg = resolveClientMushafPage(sNum, ay);
-  const sMeta = state.quranMeta?.[String(sNum)];
-  const sName = sMeta?.name_en || `Surah ${sNum}`;
 
   $("jdAutoPagePill").textContent = pg ? `📄 P:${pg}` : "📄 P:—";
-  $("jdSelectedSummary").textContent = `${sName} · A:${ay}${pg ? ` (P:${pg})` : ""}`;
   checkClientForwardGuard();
 }
 
@@ -1027,20 +1024,6 @@ $("jdAyahWheel").addEventListener("click", (e) => {
   if (!item) return;
   const ay = Number(item.dataset.wheelAyah);
   setJadeedSelection(state.jadeedWheel.surahNumber, ay, { instant: false });
-});
-
-// Quick Ayah Nudge buttons (-1 / +1 / +5)
-document.addEventListener("click", (e) => {
-  const nudgeBtn = e.target.closest("[data-jd-nudge]");
-  if (!nudgeBtn) return;
-  const delta = Number(nudgeBtn.dataset.jdNudge) || 0;
-  const w = state.jadeedWheel;
-  const ayahs = w.ayahs.length ? w.ayahs : [1];
-  const nextAyah = Math.max(ayahs[0], Math.min(ayahs[ayahs.length - 1], w.ayahNumber + delta));
-  if (nextAyah !== w.ayahNumber) {
-    tapFeedback();
-    setJadeedSelection(w.surahNumber, nextAyah, { instant: false });
-  }
 });
 
 // Quick Surah Jump Search (type name or # to leap instantly without spinning 100 rows)
