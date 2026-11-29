@@ -51,6 +51,16 @@ const state = {
   murajatCards: [],
   juzulhaliCard: null,
   noJadeedSelected: {},
+  // Jadeed 2-column wheel picker state
+  jadeedWheel: {
+    surahOrder: [],
+    surahNumber: 114,
+    ayahNumber: 1,
+    ayahs: [],
+    ayahSurahRendered: null,
+    surahLockUntil: 0,
+    ayahLockUntil: 0,
+  },
   // Serialized save queues prevent out-of-order race conditions
   saveChains: new Map(),
   // Planner state
@@ -412,6 +422,8 @@ function switchWorkspaceTab(tab) {
   $("panelTakhteet").classList.toggle("hidden", tab !== "takhteet");
   if (tab === "takhteet" && state.activeStudent) {
     loadPlannerMonth();
+  } else if (tab === "tasmee" && state.activeStudent) {
+    requestAnimationFrame(() => syncJadeedWheelScrolls(true));
   }
 }
 
@@ -815,33 +827,292 @@ document.addEventListener("change", (e) => {
 });
 
 // ============================================================================
-// 3. JADEED (No Volume, No Timer, Strict Forward-Only Guard + Admin Override)
+// 3. JADEED (E-Learning 2-Column Wheel Picker + Auto-Page + Forward-Only Guard)
 // ============================================================================
+const WHEEL_ITEM_H = 36;
+
+function shortArabicSurah(nameAr) {
+  return String(nameAr || "").replace(/^سُ?ورَ?ةُ?\s+/u, "").trim();
+}
+
+function getSurahAyahList(surahNum) {
+  const meta = state.quranMeta?.[String(surahNum)];
+  if (!meta?.pages) return [1];
+  const pages = Object.keys(meta.pages).map(Number).sort((a, b) => a - b);
+  const ayahs = [];
+  for (const pg of pages) {
+    for (const a of meta.pages[String(pg)]) ayahs.push(a);
+  }
+  return ayahs.length ? ayahs : [1];
+}
+
+function resolveClientMushafPage(surahNum, ayahNum) {
+  const meta = state.quranMeta?.[String(surahNum)];
+  if (!meta?.pages) return null;
+  const ay = Number(ayahNum);
+  for (const [pgStr, ayahs] of Object.entries(meta.pages)) {
+    if (ayahs.includes(ay)) return Number(pgStr);
+  }
+  const pages = Object.keys(meta.pages).map(Number).sort((a, b) => a - b);
+  return pages[0] || null;
+}
+
+function markWheelActive(wheelEl, activeIdx) {
+  if (!wheelEl) return;
+  const prev = wheelEl.querySelector(".wheel-item.is-active");
+  const next = wheelEl.children[activeIdx];
+  if (prev === next) return;
+  if (prev) {
+    prev.classList.remove("is-active");
+    prev.setAttribute("aria-selected", "false");
+  }
+  if (next) {
+    next.classList.add("is-active");
+    next.setAttribute("aria-selected", "true");
+  }
+}
+
 function populateSurahDropdowns() {
-  const html = state.surahs
+  // Keep Tab 2 Monthly Takhteet dropdown intact
+  $("planStartSurah").innerHTML = state.surahs
     .map((s) => `<option value="${s.number}">${s.number}. ${esc(s.name_en)} (${esc(s.name_ar)})</option>`)
     .join("");
-  $("jdSurahSelect").innerHTML = html;
-  $("planStartSurah").innerHTML = html;
+
+  // Build Surah wheel ordered 114 (An-Naas) -> 1 (Al-Fatihah) for Hifz ergonomics
+  state.jadeedWheel.surahOrder = [...state.surahs].sort((a, b) => b.number - a.number);
+  $("jdSurahWheel").innerHTML = state.jadeedWheel.surahOrder
+    .map(
+      (s) => `
+      <div class="wheel-item" role="option" aria-selected="false" data-wheel-surah="${s.number}">
+        <span class="wheel-surah-en"><span class="wheel-surah-num">${s.number}</span>${esc(s.name_en)}</span>
+        <span class="wheel-surah-ar">${esc(shortArabicSurah(s.name_ar))}</span>
+      </div>`
+    )
+    .join("");
 }
 
-function updateJadeedPages(surahNum, preferredPage = null, preferredAyah = null) {
-  const meta = state.quranMeta?.[String(surahNum)];
-  if (!meta?.pages) return;
-  const pages = Object.keys(meta.pages).map(Number).sort((a, b) => a - b);
-  $("jdPageSelect").innerHTML = pages.map((p) => `<option value="${p}">Page ${p}</option>`).join("");
-  const chosenPage = preferredPage && pages.includes(Number(preferredPage)) ? Number(preferredPage) : pages[0];
-  $("jdPageSelect").value = String(chosenPage);
-  updateJadeedAyahs(surahNum, chosenPage, preferredAyah);
+function renderJadeedAyahWheel(surahNum) {
+  const sNum = Number(surahNum);
+  if (state.jadeedWheel.ayahSurahRendered === sNum) return;
+  const ayahs = getSurahAyahList(sNum);
+  state.jadeedWheel.ayahs = ayahs;
+  state.jadeedWheel.ayahSurahRendered = sNum;
+  $("jdAyahWheel").innerHTML = ayahs
+    .map(
+      (a) => `<div class="wheel-item" role="option" aria-selected="false" data-wheel-ayah="${a}">${a}</div>`
+    )
+    .join("");
 }
 
-function updateJadeedAyahs(surahNum, pageNum, preferredAyah = null) {
-  const ayahs = state.quranMeta?.[String(surahNum)]?.pages?.[String(pageNum)] || [1];
-  $("jdAyahSelect").innerHTML = ayahs.map((a) => `<option value="${a}">Ayah ${a}</option>`).join("");
-  const chosenAyah = preferredAyah && ayahs.includes(Number(preferredAyah)) ? Number(preferredAyah) : ayahs[ayahs.length - 1];
-  $("jdAyahSelect").value = String(chosenAyah);
+function updateJadeedWheelReadout() {
+  const sNum = state.jadeedWheel.surahNumber;
+  const ay = state.jadeedWheel.ayahNumber;
+  const pg = resolveClientMushafPage(sNum, ay);
+  const sMeta = state.quranMeta?.[String(sNum)];
+  const sName = sMeta?.name_en || `Surah ${sNum}`;
+
+  $("jdAutoPagePill").textContent = pg ? `📄 P:${pg}` : "📄 P:—";
+  $("jdSelectedSummary").textContent = `${sName} · A:${ay}${pg ? ` (P:${pg})` : ""}`;
   checkClientForwardGuard();
 }
+
+function syncJadeedWheelScrolls(instant = true) {
+  const w = state.jadeedWheel;
+  const surahIdx = w.surahOrder.findIndex((s) => s.number === w.surahNumber);
+  const ayahIdx = w.ayahs.indexOf(w.ayahNumber);
+  const behavior = instant ? "instant" : "smooth";
+  const lockMs = instant ? 120 : 340;
+
+  if (surahIdx >= 0) {
+    const sw = $("jdSurahWheel");
+    w.surahLockUntil = Date.now() + lockMs;
+    sw.scrollTo({ top: surahIdx * WHEEL_ITEM_H, behavior });
+    markWheelActive(sw, surahIdx);
+  }
+  if (ayahIdx >= 0) {
+    const aw = $("jdAyahWheel");
+    w.ayahLockUntil = Date.now() + lockMs;
+    aw.scrollTo({ top: ayahIdx * WHEEL_ITEM_H, behavior });
+    markWheelActive(aw, ayahIdx);
+  }
+}
+
+function setJadeedSelection(surahNum, ayahNum = 1, { instant = false } = {}) {
+  const w = state.jadeedWheel;
+  const sNum = Math.max(1, Math.min(114, Number(surahNum) || 114));
+  renderJadeedAyahWheel(sNum);
+  const ayahs = w.ayahs.length ? w.ayahs : [1];
+  const minA = ayahs[0];
+  const maxA = ayahs[ayahs.length - 1];
+  const clampedAyah = Math.max(minA, Math.min(maxA, Number(ayahNum) || minA));
+
+  w.surahNumber = sNum;
+  w.ayahNumber = clampedAyah;
+  syncJadeedWheelScrolls(instant);
+  updateJadeedWheelReadout();
+}
+
+// Native scroll-snap wheel handlers (zero heavy libraries, 60 FPS on budget phones)
+let surahWheelTimer = null;
+function commitSurahWheelFromScroll() {
+  const w = state.jadeedWheel;
+  if (!w.surahOrder.length) return;
+  const sw = $("jdSurahWheel");
+  const idx = Math.max(0, Math.min(w.surahOrder.length - 1, Math.round(sw.scrollTop / WHEEL_ITEM_H)));
+  const picked = w.surahOrder[idx];
+  if (!picked) return;
+  markWheelActive(sw, idx);
+  if (picked.number !== w.surahNumber) {
+    w.surahNumber = picked.number;
+    renderJadeedAyahWheel(picked.number);
+    w.ayahNumber = w.ayahs[0] || 1;
+    const aw = $("jdAyahWheel");
+    w.ayahLockUntil = Date.now() + 140;
+    aw.scrollTo({ top: 0, behavior: "instant" });
+    markWheelActive(aw, 0);
+    updateJadeedWheelReadout();
+  }
+}
+
+$("jdSurahWheel").addEventListener(
+  "scroll",
+  () => {
+    const w = state.jadeedWheel;
+    if (!w.surahOrder.length || Date.now() < w.surahLockUntil) return;
+    const sw = $("jdSurahWheel");
+    const idx = Math.max(0, Math.min(w.surahOrder.length - 1, Math.round(sw.scrollTop / WHEEL_ITEM_H)));
+    markWheelActive(sw, idx);
+    clearTimeout(surahWheelTimer);
+    surahWheelTimer = setTimeout(commitSurahWheelFromScroll, 85);
+  },
+  { passive: true }
+);
+$("jdSurahWheel").addEventListener("scrollend", () => {
+  if (Date.now() < state.jadeedWheel.surahLockUntil) return;
+  clearTimeout(surahWheelTimer);
+  commitSurahWheelFromScroll();
+});
+
+$("jdAyahWheel").addEventListener(
+  "scroll",
+  () => {
+    const w = state.jadeedWheel;
+    if (!w.ayahs.length || Date.now() < w.ayahLockUntil) return;
+    const aw = $("jdAyahWheel");
+    const idx = Math.max(0, Math.min(w.ayahs.length - 1, Math.round(aw.scrollTop / WHEEL_ITEM_H)));
+    markWheelActive(aw, idx);
+    const pickedAyah = w.ayahs[idx];
+    if (pickedAyah !== undefined && pickedAyah !== w.ayahNumber) {
+      w.ayahNumber = pickedAyah;
+      updateJadeedWheelReadout();
+    }
+  },
+  { passive: true }
+);
+
+// Tap any visible wheel row to smoothly snap it to center
+$("jdSurahWheel").addEventListener("click", (e) => {
+  const item = e.target.closest("[data-wheel-surah]");
+  if (!item) return;
+  const sNum = Number(item.dataset.wheelSurah);
+  if (sNum !== state.jadeedWheel.surahNumber) {
+    setJadeedSelection(sNum, 1, { instant: false });
+  } else {
+    syncJadeedWheelScrolls(false);
+  }
+});
+
+$("jdAyahWheel").addEventListener("click", (e) => {
+  const item = e.target.closest("[data-wheel-ayah]");
+  if (!item) return;
+  const ay = Number(item.dataset.wheelAyah);
+  setJadeedSelection(state.jadeedWheel.surahNumber, ay, { instant: false });
+});
+
+// Quick Ayah Nudge buttons (-1 / +1 / +5)
+document.addEventListener("click", (e) => {
+  const nudgeBtn = e.target.closest("[data-jd-nudge]");
+  if (!nudgeBtn) return;
+  const delta = Number(nudgeBtn.dataset.jdNudge) || 0;
+  const w = state.jadeedWheel;
+  const ayahs = w.ayahs.length ? w.ayahs : [1];
+  const nextAyah = Math.max(ayahs[0], Math.min(ayahs[ayahs.length - 1], w.ayahNumber + delta));
+  if (nextAyah !== w.ayahNumber) {
+    tapFeedback();
+    setJadeedSelection(w.surahNumber, nextAyah, { instant: false });
+  }
+});
+
+// Quick Surah Jump Search (type name or # to leap instantly without spinning 100 rows)
+function normSurahText(str) {
+  return String(str || "")
+    .toLowerCase()
+    .replace(/['’\-_\s]+/g, "");
+}
+
+function renderSurahJumpMatches(query) {
+  const box = $("jdJumpResults");
+  const raw = String(query || "").trim();
+  if (!raw) {
+    box.classList.add("hidden");
+    box.innerHTML = "";
+    return;
+  }
+  const qNorm = normSurahText(raw);
+  const qLower = raw.toLowerCase();
+  const matches = state.jadeedWheel.surahOrder
+    .filter(
+      (s) =>
+        String(s.number) === raw ||
+        String(s.number).startsWith(raw) ||
+        s.name_en.toLowerCase().includes(qLower) ||
+        normSurahText(s.name_en).includes(qNorm) ||
+        String(s.name_ar || "").includes(raw)
+    )
+    .slice(0, 7);
+
+  if (!matches.length) {
+    box.innerHTML = `<div class="small muted" style="padding:9px 11px;">No matching Surah</div>`;
+    box.classList.remove("hidden");
+    return;
+  }
+
+  box.innerHTML = matches
+    .map(
+      (s) => `
+      <button type="button" class="jd-jump-opt" data-jump-surah="${s.number}">
+        <span><span class="wheel-surah-num">${s.number}</span>${esc(s.name_en)}</span>
+        <span class="arabic" style="color:var(--emerald);font-size:15px;">${esc(shortArabicSurah(s.name_ar))}</span>
+      </button>`
+    )
+    .join("");
+  box.classList.remove("hidden");
+}
+
+$("jdSurahJump").addEventListener("input", (e) => renderSurahJumpMatches(e.target.value));
+$("jdSurahJump").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    const first = $("jdJumpResults").querySelector("[data-jump-surah]");
+    if (first) first.click();
+  } else if (e.key === "Escape") {
+    $("jdJumpResults").classList.add("hidden");
+  }
+});
+document.addEventListener("click", (e) => {
+  const opt = e.target.closest("[data-jump-surah]");
+  if (opt) {
+    const sNum = Number(opt.dataset.jumpSurah);
+    $("jdSurahJump").value = "";
+    $("jdJumpResults").classList.add("hidden");
+    tapFeedback();
+    setJadeedSelection(sNum, 1, { instant: false });
+    return;
+  }
+  if (!e.target.closest(".jd-jump-wrap")) {
+    $("jdJumpResults").classList.add("hidden");
+  }
+});
 
 function checkClientForwardGuard() {
   const latest = state.dayData?.latest_jadeed;
@@ -856,17 +1127,18 @@ function checkClientForwardGuard() {
     return;
   }
 
-  const sNum = Number($("jdSurahSelect").value);
-  const pg = Number($("jdPageSelect").value);
-  const ay = Number($("jdAyahSelect").value);
+  const sNum = Number(state.jadeedWheel.surahNumber);
+  const ay = Number(state.jadeedWheel.ayahNumber);
+  const pg = Number(resolveClientMushafPage(sNum, ay));
   const lS = Number(latest.surah_number);
   const lP = Number(latest.page_number);
   const lA = Number(latest.ayah_number);
 
   let blockReason = "";
   if (sNum === lS) {
-    if (pg < lP) blockReason = `🔒 Backward entry blocked: latest is ${latest.surah_name} Page ${lP} Ayah ${lA}.`;
-    else if (pg === lP && ay <= lA) blockReason = `🔒 Must move forward past Page ${lP} Ayah ${lA} in ${latest.surah_name}.`;
+    if (pg < lP || ay <= lA) {
+      blockReason = `🔒 Must move forward past ${latest.surah_name} Ayah ${lA} (P:${lP}).`;
+    }
   } else if (lS >= 58 && lS <= 114 && sNum > lS && sNum <= 114) {
     blockReason = `🔒 Backward Surah blocked: student is already on ${latest.surah_name} (#${lS}).`;
   }
@@ -889,9 +1161,6 @@ function checkClientForwardGuard() {
   }
 }
 
-$("jdSurahSelect").addEventListener("change", () => updateJadeedPages(Number($("jdSurahSelect").value)));
-$("jdPageSelect").addEventListener("change", () => updateJadeedAyahs(Number($("jdSurahSelect").value), Number($("jdPageSelect").value)));
-$("jdAyahSelect").addEventListener("change", checkClientForwardGuard);
 $("jdAdminOverride").addEventListener("change", checkClientForwardGuard);
 
 function renderJadeedSection() {
@@ -907,30 +1176,32 @@ function renderJadeedSection() {
     $("jdTargetPill").classList.add("hidden");
   }
 
-  // Latest Jadeed info + auto-prefill
+  // Latest Jadeed info + smart wheel pre-position to next forward Ayah (zero spinning!)
   const latest = data.latest_jadeed;
+  let initSurah = 114;
+  let initAyah = 1;
   if (latest) {
     $("jdLatestInfo").innerHTML = `Last Jadeed: <b>${esc(latest.surah_name)}</b> · Page <b>${latest.page_number}</b> · Ayah <b>${latest.ayah_number}</b> (${esc(latest.activity_date)})`;
-    $("jdSurahSelect").value = String(latest.surah_number);
-    // Pre-fill next logical ayah/page if possible
-    const meta = state.quranMeta?.[String(latest.surah_number)];
-    const pages = meta?.pages ? Object.keys(meta.pages).map(Number).sort((a, b) => a - b) : [];
-    const curPageAyahs = meta?.pages?.[String(latest.page_number)] || [];
-    const nextPageIdx = pages.indexOf(Number(latest.page_number)) + 1;
-    if (curPageAyahs.length && Number(latest.ayah_number) < curPageAyahs[curPageAyahs.length - 1]) {
-      updateJadeedPages(latest.surah_number, latest.page_number, curPageAyahs[curPageAyahs.length - 1]);
-    } else if (nextPageIdx > 0 && nextPageIdx < pages.length) {
-      const nextPg = pages[nextPageIdx];
-      const nextAyahs = meta.pages[String(nextPg)] || [1];
-      updateJadeedPages(latest.surah_number, nextPg, nextAyahs[nextAyahs.length - 1]);
+    const lS = Number(latest.surah_number);
+    const lA = Number(latest.ayah_number);
+    const ayahs = getSurahAyahList(lS);
+    const maxA = ayahs[ayahs.length - 1] || 1;
+    if (lA < maxA) {
+      initSurah = lS;
+      initAyah = lA + 1;
     } else {
-      updateJadeedPages(latest.surah_number, latest.page_number, latest.ayah_number);
+      // Finished the last ayah of previous Surah -> advance to next logical Surah Ayah 1
+      initSurah = lS >= 58 && lS <= 114 ? Math.max(1, lS - 1) : Math.min(114, lS + 1);
+      initAyah = 1;
     }
   } else {
     $("jdLatestInfo").textContent = "No previous Jadeed logged yet — starting fresh.";
-    $("jdSurahSelect").value = "114";
-    updateJadeedPages(114);
   }
+
+  $("jdSurahJump").value = "";
+  $("jdJumpResults").classList.add("hidden");
+  setJadeedSelection(initSurah, initAyah, { instant: true });
+  requestAnimationFrame(() => syncJadeedWheelScrolls(true));
 
   // Today's logged entries (single-row delete!)
   $("jdTodayList").innerHTML = (data.jadeed || [])
@@ -1025,20 +1296,23 @@ $("saveJadeedBtn").addEventListener("click", async () => {
   btn.disabled = true;
   setSaveBadge("jdSaveBadge", "saving", "Saving…");
   try {
+    const surahNumber = Number(state.jadeedWheel.surahNumber);
+    const ayahNumber = Number(state.jadeedWheel.ayahNumber);
+    const autoPage = resolveClientMushafPage(surahNumber, ayahNumber);
     await api("/api/teacher/jadeed", {
       method: "POST",
       body: JSON.stringify({
         action: "add",
         student_id: state.activeStudent.id,
-        surah_number: Number($("jdSurahSelect").value),
-        page_number: Number($("jdPageSelect").value),
-        ayah_number: Number($("jdAyahSelect").value),
+        surah_number: surahNumber,
+        ayah_number: ayahNumber,
+        page_number: autoPage,
         admin_override: Boolean($("jdAdminOverride").checked),
         activity_date: state.today,
       }),
     });
     tapFeedback();
-    showToast("Jadeed saved ✓");
+    showToast(`Jadeed saved ✓ (P:${autoPage} · A:${ayahNumber})`);
     $("noJadeedDrawer").classList.add("hidden");
     await loadStudentDay();
   } catch (err) {

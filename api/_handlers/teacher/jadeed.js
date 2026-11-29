@@ -10,7 +10,7 @@ import {
   nowUtcIso,
   logTeacherActivity,
 } from "../../_lib/supabase.js";
-import { validateForwardJadeed } from "../../_lib/quran.js";
+import { validateForwardJadeed, resolveMushafPage } from "../../_lib/quran.js";
 
 export default async function handler(req, res) {
   const session = requireAuth(req, res);
@@ -75,14 +75,23 @@ export default async function handler(req, res) {
     }
 
     // Action: add new Jadeed entry with STRICT Forward-Only Guard
+    // page_number is optional from clients (wheel UI sends Surah + Ayah only);
+    // server authoritatively resolves the exact Madani Mushaf page from quran_metadata.json
+    // so Jadeed Page counting, Student USR, and E-learning Automation stay 100% accurate.
     const surahNumber = Number(body.surah_number);
-    const pageNumber = Number(body.page_number);
     const ayahNumber = Number(body.ayah_number);
     const adminOverride = Boolean(body.admin_override);
     const isAdmin = session.role === "admin";
 
-    if (!Number.isFinite(surahNumber) || !Number.isFinite(pageNumber) || !Number.isFinite(ayahNumber)) {
-      return res.status(400).json({ error: "Surah, Page, and Ayah are required." });
+    if (!Number.isInteger(surahNumber) || !Number.isInteger(ayahNumber) || surahNumber < 1 || surahNumber > 114 || ayahNumber < 1) {
+      return res.status(400).json({ error: "Valid Surah and Ayah are required." });
+    }
+
+    const resolvedPage = resolveMushafPage(surahNumber, ayahNumber);
+    const pageNumber = Number.isFinite(resolvedPage) ? resolvedPage : Number(body.page_number);
+
+    if (!Number.isFinite(pageNumber) || pageNumber < 1 || pageNumber > 604) {
+      return res.status(400).json({ error: `Could not resolve Mushaf page for Surah #${surahNumber} Ayah ${ayahNumber}.` });
     }
 
     // Fetch student's full Jadeed history & exact DB surah_id in parallel

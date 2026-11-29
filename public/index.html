@@ -138,18 +138,38 @@
           <div id="jdNoJadeedBanner" class="hidden"></div>
 
           <div id="jdFormWrap">
-            <div class="field">
-              <label for="jdSurahSelect">Surah</label>
-              <select id="jdSurahSelect" class="select"></select>
-            </div>
-            <div class="two-col">
-              <div class="field">
-                <label for="jdPageSelect">Mushaf Page</label>
-                <select id="jdPageSelect" class="select"></select>
+            <!-- Quick Surah Jump + Live Auto-Page Pill -->
+            <div class="jd-wheel-toolbar">
+              <div class="jd-jump-wrap">
+                <input id="jdSurahJump" class="jd-jump-input" type="search" placeholder="🔍 Jump Surah (name or #)" autocomplete="off" />
+                <div id="jdJumpResults" class="jd-jump-results hidden"></div>
               </div>
-              <div class="field">
-                <label for="jdAyahSelect">Ayah</label>
-                <select id="jdAyahSelect" class="select"></select>
+              <span id="jdAutoPagePill" class="badge badge-jadeed jd-autopage-pill" title="Auto-calculated Madani Mushaf Page">📄 P:—</span>
+            </div>
+
+            <!-- 2-Column E-Learning Style Wheel Picker (Surah + Ayah Only) -->
+            <div class="wheel-picker" aria-label="Jadeed Surah and Ayah Wheel Picker">
+              <div class="wheel-headers">
+                <div class="wheel-header">SURAH</div>
+                <div class="wheel-header">AYAH</div>
+              </div>
+              <div class="wheel-stage">
+                <div class="wheel-highlight" aria-hidden="true"></div>
+                <div class="wheel-fade wheel-fade-top" aria-hidden="true"></div>
+                <div class="wheel-fade wheel-fade-bottom" aria-hidden="true"></div>
+                <div id="jdSurahWheel" class="wheel-col wheel-col-surah" role="listbox" aria-label="Select Surah"></div>
+                <div class="wheel-divider" aria-hidden="true"></div>
+                <div id="jdAyahWheel" class="wheel-col wheel-col-ayah" role="listbox" aria-label="Select Ayah"></div>
+              </div>
+            </div>
+
+            <!-- Selected Summary + Quick Ayah Nudge Bar -->
+            <div class="jd-selected-bar">
+              <div id="jdSelectedSummary" class="jd-selected-text">—</div>
+              <div class="jd-nudge-group">
+                <button type="button" class="jd-nudge-btn" data-jd-nudge="-1" aria-label="Previous Ayah">−1</button>
+                <button type="button" class="jd-nudge-btn" data-jd-nudge="1" aria-label="Next Ayah">+1</button>
+                <button type="button" class="jd-nudge-btn" data-jd-nudge="5" aria-label="Advance 5 Ayahs">+5</button>
               </div>
             </div>
 
