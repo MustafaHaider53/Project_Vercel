@@ -563,6 +563,75 @@ export function evaluateJadeedVsTakhteet({ plan, jadeedEntries = [], asOfDate, t
     }
   }
 
+  const meta = getQuranMetadata();
+
+  // Exact fractional Mushaf pages covered within a single Surah up to `ayahNum`
+  const surahPagesStats = (surahNum, ayahNum) => {
+    const sMeta = meta[String(surahNum)];
+    if (!sMeta?.pages) return { covered: 0, total: 1 };
+    const pageNums = Object.keys(sMeta.pages).map(Number).sort((a, b) => a - b);
+    const total = pageNums.length;
+    let covered = 0;
+    for (const pg of pageNums) {
+      const ayahs = sMeta.pages[String(pg)] || [];
+      if (!ayahs.length) continue;
+      const lastAy = ayahs[ayahs.length - 1];
+      if (ayahNum >= lastAy) {
+        covered += 1;
+      } else if (ayahNum >= ayahs[0]) {
+        const idx = ayahs.findIndex((a) => a >= ayahNum);
+        covered += (idx >= 0 ? idx + 1 : 1) / ayahs.length;
+        break;
+      } else {
+        break;
+      }
+    }
+    return { covered, total };
+  };
+
+  // Exact signed Mushaf pages between `actual` and `target` along plan direction
+  // (works cleanly even across Reverse Juz 28-30 Surah transitions where page numbers drop!)
+  const computeSignedPageDelta = (actual, target) => {
+    if (!actual || !target) return 0;
+    const cmp = comparePos(actual, target);
+    if (cmp === 0) return 0;
+
+    if (actual.surah === target.surah) {
+      const aStats = surahPagesStats(actual.surah, actual.ayah);
+      const tStats = surahPagesStats(target.surah, target.ayah);
+      return aStats.covered - tStats.covered;
+    }
+
+    // Order the two positions as (earlier -> later) along progression direction
+    const sign = cmp > 0 ? 1 : -1;
+    const earlier = sign > 0 ? target : actual;
+    const later = sign > 0 ? actual : target;
+
+    const eStats = surahPagesStats(earlier.surah, earlier.ayah);
+    const lStats = surahPagesStats(later.surah, later.ayah);
+    let pagesBetween = Math.max(0, eStats.total - eStats.covered) + lStats.covered;
+
+    // Add full pages of any intermediate Surahs between earlier.surah and later.surah
+    const step = direction === "reverse" ? -1 : 1;
+    let s = earlier.surah + step;
+    let guard = 0;
+    while (s !== later.surah && s >= 1 && s <= 114 && guard < 114) {
+      const sMeta = meta[String(s)];
+      if (sMeta?.pages) pagesBetween += Object.keys(sMeta.pages).length;
+      s += step;
+      guard++;
+    }
+    // Cap absurd wrap jumps (e.g. Juz 30 -> Baqarah) cleanly using planned pages estimate
+    if (guard >= 30) pagesBetween = Math.min(pagesBetween, 20);
+    return sign * pagesBetween;
+  };
+
+  const roundHalf = (val, minAbs = 0.5) => {
+    const r = Math.round(val * 2) / 2;
+    if (r === 0 && val !== 0) return val > 0 ? minAbs : -minAbs;
+    return r;
+  };
+
   const comparePos = (actual, target) => {
     if (actual.surah === target.surah) {
       return actual.ayah - target.ayah;
@@ -578,7 +647,6 @@ export function evaluateJadeedVsTakhteet({ plan, jadeedEntries = [], asOfDate, t
   };
 
   // Normalize & sort actual Jadeed entries chronologically
-  const meta = getQuranMetadata();
   const sortedActuals = [...(jadeedEntries || [])]
     .map((e) => {
       const so = Array.isArray(e.surahs) ? e.surahs[0] : e.surahs;
@@ -609,10 +677,17 @@ export function evaluateJadeedVsTakhteet({ plan, jadeedEntries = [], asOfDate, t
 
   const gradeAgainstIdx = (actualPos, expectedIdx) => {
     const target = workDays[expectedIdx];
+    const targetPos = { surah: target.surah_number, ayah: target.to_ayah };
+
     if (!actualPos) {
-      return { status: "behind", delta_days: -(expectedIdx + 1) };
+      // No Jadeed logged yet -> compute planned pages from Day 0 start to expectedIdx end
+      const first = workDays[0];
+      const startBeforeFirst = { surah: first.surah_number, ayah: Math.max(0, (first.from_ayah || 1) - 1) };
+      const plannedPgs = Math.max(0.5, computeSignedPageDelta(targetPos, startBeforeFirst));
+      return { status: "behind", delta_days: -(expectedIdx + 1), delta_pages: -roundHalf(plannedPgs) };
     }
-    const cmpToday = comparePos(actualPos, { surah: target.surah_number, ayah: target.to_ayah });
+    const cmpToday = comparePos(actualPos, targetPos);
+    const rawPageDiff = computeSignedPageDelta(actualPos, targetPos);
 
     // Highest planned working day reached (within gentle toleranceAyahs)
     let reachedIdx = -1;
@@ -624,16 +699,28 @@ export function evaluateJadeedVsTakhteet({ plan, jadeedEntries = [], asOfDate, t
     }
 
     if (reachedIdx > expectedIdx) {
-      return { status: "ahead", delta_days: reachedIdx - expectedIdx };
+      return {
+        status: "ahead",
+        delta_days: reachedIdx - expectedIdx,
+        delta_pages: Math.max(0.5, roundHalf(rawPageDiff)),
+      };
     }
     if (cmpToday > toleranceAyahs) {
-      return { status: "ahead", delta_days: 1 };
+      return {
+        status: "ahead",
+        delta_days: 1,
+        delta_pages: Math.max(0.5, roundHalf(rawPageDiff)),
+      };
     }
     if (cmpToday >= -toleranceAyahs) {
-      return { status: "on_target", delta_days: 0 };
+      return { status: "on_target", delta_days: 0, delta_pages: 0 };
     }
     const behindDays = reachedIdx >= 0 ? reachedIdx - expectedIdx : -(expectedIdx + 1);
-    return { status: "behind", delta_days: Math.min(-1, behindDays) };
+    return {
+      status: "behind",
+      delta_days: Math.min(-1, behindDays),
+      delta_pages: Math.min(-0.5, roundHalf(rawPageDiff)),
+    };
   };
 
   // Per-day map for Student USR table
@@ -647,11 +734,11 @@ export function evaluateJadeedVsTakhteet({ plan, jadeedEntries = [], asOfDate, t
       to_ayah: wd.to_ayah,
     };
     if (wd.date > asOfDate) {
-      byDate[wd.date] = { ...base, status: "upcoming", delta_days: 0 };
+      byDate[wd.date] = { ...base, status: "upcoming", delta_days: 0, delta_pages: 0 };
     } else {
       const cumAct = latestActualUpTo(wd.date);
       const res = gradeAgainstIdx(cumAct, idx);
-      byDate[wd.date] = { ...base, status: res.status, delta_days: res.delta_days };
+      byDate[wd.date] = { ...base, status: res.status, delta_days: res.delta_days, delta_pages: res.delta_pages };
     }
   });
 
@@ -668,6 +755,7 @@ export function evaluateJadeedVsTakhteet({ plan, jadeedEntries = [], asOfDate, t
         has_plan: true,
         status: "upcoming",
         delta_days: 0,
+        delta_pages: 0,
         planned_days_so_far: 0,
         total_planned_days: workDays.length,
         planned_target: {
@@ -692,6 +780,7 @@ export function evaluateJadeedVsTakhteet({ plan, jadeedEntries = [], asOfDate, t
       has_plan: true,
       status: overall.status,
       delta_days: overall.delta_days,
+      delta_pages: overall.delta_pages,
       planned_days_so_far: asOfIdx + 1,
       total_planned_days: workDays.length,
       planned_target: {

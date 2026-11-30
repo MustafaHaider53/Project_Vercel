@@ -187,6 +187,7 @@ export default async function handler(req, res) {
           takhteetInfo = {
             status: evalRes.summary.status,
             delta_days: evalRes.summary.delta_days,
+            delta_pages: evalRes.summary.delta_pages,
             planned_label: pt ? `${pt.surah} P:${pt.page || "-"} A:${pt.to_ayah}` : "",
           };
         }

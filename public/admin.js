@@ -44,26 +44,35 @@ function esc(s) {
     .replace(/"/g, "&quot;");
 }
 
+function fmtPageDelta(val) {
+  const n = Math.abs(Number(val) || 0);
+  const s = Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, "");
+  return `${s}p`;
+}
+
 function takhteetStatusMeta(tk) {
   if (!tk || !tk.status) return null;
-  const d = Number(tk.delta_days) || 0;
+  const p = Number(tk.delta_pages);
+  const hasP = Number.isFinite(p) && p !== 0;
   if (tk.status === "ahead") {
+    const mag = hasP ? fmtPageDelta(Math.max(0.5, Math.abs(p))) : `${Math.max(1, Number(tk.delta_days) || 1)}d`;
     return {
       cls: "tk-ahead",
       jdCls: "jd-ahead",
-      short: `🚀 +${Math.max(1, d)}d`,
-      label: `🚀 Ahead (+${Math.max(1, d)}d)`,
+      short: `🚀 +${mag}`,
+      label: `🚀 Ahead (+${mag})`,
     };
   }
   if (tk.status === "on_target") {
     return { cls: "tk-on", jdCls: "jd-on", short: "✅ On Target", label: "✅ On Target" };
   }
   if (tk.status === "behind") {
+    const mag = hasP ? fmtPageDelta(Math.max(0.5, Math.abs(p))) : `${Math.max(1, Math.abs(Number(tk.delta_days) || 1))}d`;
     return {
       cls: "tk-behind",
       jdCls: "jd-behind",
-      short: `🔴 ${Math.min(-1, d)}d`,
-      label: `🔴 Behind (${Math.min(-1, d)}d)`,
+      short: `🔴 -${mag}`,
+      label: `🔴 Behind (-${mag})`,
     };
   }
   return { cls: "tk-upcoming", jdCls: "", short: "🗓️ Planned", label: "🗓️ Upcoming" };
