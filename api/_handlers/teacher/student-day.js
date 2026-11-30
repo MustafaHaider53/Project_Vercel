@@ -113,20 +113,37 @@ export default async function handler(req, res) {
       }
     }
 
-    // Parse today's target from locked monthly Takhteet plan if present
+    // Parse today's target(s) from locked monthly Takhteet plan (supports both v2 Jadeed-only & v3 3-track plans)
     let todayTarget = null;
+    let todayTargets = { murajat: null, juzulhali: null, jadeed: null };
     if (lockedPlanRow[0]?.juzulhali_text_raw === "LOCKED_PLAN" && lockedPlanRow[0]?.murajat_text_raw) {
       try {
         const plan = JSON.parse(lockedPlanRow[0].murajat_text_raw);
         const rows = plan.days || plan.rows || [];
         const match = rows.find((r) => (r.date || r.Date) === dateIso && (r.include ?? r["Include?"] ?? true));
         if (match) {
-          todayTarget = {
-            surah: match.surah_name || match.Surah || "",
-            page: match.page || match.Page || "",
-            from_ayah: match.from_ayah ?? match["From Ayah"] ?? "",
-            to_ayah: match.to_ayah ?? match["To Ayah"] ?? "",
-          };
+          const jSurah = match.surah_name || match.Surah || "";
+          if (jSurah) {
+            todayTarget = {
+              surah: jSurah,
+              page: match.page || match.Page || "",
+              from_ayah: match.from_ayah ?? match["From Ayah"] ?? "",
+              to_ayah: match.to_ayah ?? match["To Ayah"] ?? "",
+            };
+            todayTargets.jadeed = todayTarget;
+          }
+          if (match.murajat_label) {
+            todayTargets.murajat = {
+              label: String(match.murajat_label),
+              siparas: Array.isArray(match.murajat_siparas) ? match.murajat_siparas : [],
+            };
+          }
+          if (match.juzulhali_label) {
+            todayTargets.juzulhali = {
+              label: String(match.juzulhali_label),
+              pages: Number(match.juzulhali_pages) || null,
+            };
+          }
         }
       } catch {
         // Ignore malformed legacy plan JSON
@@ -184,6 +201,7 @@ export default async function handler(req, res) {
           }
         : null,
       today_takhteet_target: todayTarget,
+      today_takhteet_targets: todayTargets,
       email_sent_today: Boolean(todayEmailLog[0]?.sent),
     });
   } catch (err) {

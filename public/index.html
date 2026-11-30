@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0E6B50" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230E6B50'/><text x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='18'>📖</text></svg>" />
-  <link rel="stylesheet" href="/styles.css?v=20261130" />
+  <link rel="stylesheet" href="/styles.css?v=20261130b" />
   <title>MSB Hifz — Project Vercel</title>
 </head>
 <body>
@@ -119,6 +119,7 @@
               <button id="addMurajatBtn" class="btn btn-subtle btn-sm" type="button">+ Sipara</button>
             </div>
           </div>
+          <div id="mrTargetPill" class="target-pill target-mr hidden"></div>
           <div id="murajatList"></div>
         </div>
 
@@ -128,6 +129,7 @@
             <h3 class="card-title">2. 📑 Juz'ul Hali</h3>
             <span id="jhSaveBadge" class="save-badge idle">Ready</span>
           </div>
+          <div id="jhTargetPill" class="target-pill target-jh hidden"></div>
           <div id="juzulhaliBody"></div>
         </div>
 
@@ -214,7 +216,7 @@
         </div>
       </div>
 
-      <!-- TAB 2: MOBILE-FIRST MONTHLY TAKHTEET (1-Month Jadeed Planner) -->
+      <!-- TAB 2: MOBILE-FIRST UNIFIED MONTHLY TAKHTEET (Murajat + Juz'ul Hali + Jadeed) -->
       <div id="panelTakhteet" class="hidden">
         <div class="card">
           <div class="card-header">
@@ -234,23 +236,42 @@
             </div>
           </div>
 
-          <!-- 2x2 Progress Dashboard -->
-          <div class="kpi-grid">
-            <div class="kpi-card">
-              <div class="kpi-label">Days Recited</div>
-              <div id="planKpiDays" class="kpi-val">0 / 0</div>
+          <!-- Track Include Toggles (3-col 360px safe) -->
+          <div id="planTrackTogglesWrap" class="field" style="margin-bottom:8px;">
+            <label>Include In Plan</label>
+            <div class="track-toggle-grid">
+              <button type="button" id="trkBtnMr" class="track-pill track-mr active" data-plan-track="murajat">✓ 📖 Murajat</button>
+              <button type="button" id="trkBtnJh" class="track-pill track-jh active" data-plan-track="juzulhali">✓ 📑 Juz'Hali</button>
+              <button type="button" id="trkBtnJd" class="track-pill track-jd active" data-plan-track="jadeed">✓ ✨ Jadeed</button>
             </div>
-            <div class="kpi-card">
-              <div class="kpi-label">Completion</div>
-              <div id="planKpiPct" class="kpi-val">0%</div>
+          </div>
+
+          <!-- 3-Track Progress Dashboard -->
+          <div class="kpi-grid cols-3-compact">
+            <div class="kpi-card kpi-mr">
+              <div class="kpi-label">📖 Murajat</div>
+              <div id="planKpiMr" class="kpi-val" style="font-size:16px;color:#1d4ed8;">0 / 0</div>
+              <div id="planKpiMrSub" class="kpi-sub">days</div>
             </div>
-            <div class="kpi-card">
+            <div class="kpi-card kpi-jh">
+              <div class="kpi-label">📑 Juz'Hali</div>
+              <div id="planKpiJh" class="kpi-val" style="font-size:16px;color:#b45309;">0 / 0p</div>
+              <div id="planKpiJhSub" class="kpi-sub">pages</div>
+            </div>
+            <div class="kpi-card kpi-jd">
+              <div class="kpi-label">✨ Jadeed</div>
+              <div id="planKpiDays" class="kpi-val" style="font-size:16px;">0 / 0</div>
+              <div id="planKpiPct" class="kpi-sub">0%</div>
+            </div>
+          </div>
+          <div id="planJdSummaryRow" class="two-col" style="margin-top:7px;">
+            <div class="kpi-card" style="padding:7px 9px;">
               <div class="kpi-label">Planned End</div>
-              <div id="planKpiEnd" class="kpi-val" style="font-size:13.5px;">—</div>
+              <div id="planKpiEnd" class="kpi-val" style="font-size:12.5px;">—</div>
             </div>
-            <div class="kpi-card">
+            <div class="kpi-card" style="padding:7px 9px;">
               <div class="kpi-label">Actual Latest</div>
-              <div id="planKpiActual" class="kpi-val" style="font-size:13.5px;">—</div>
+              <div id="planKpiActual" class="kpi-val" style="font-size:12.5px;">—</div>
             </div>
           </div>
           <div class="progress-track"><div id="planProgressFill" class="progress-fill" style="width:0%"></div></div>
@@ -258,39 +279,134 @@
 
         <!-- Generator Settings (Hidden when Locked) -->
         <div id="planSettingsCard" class="card">
-          <div class="card-header">
-            <h3 class="card-title">⚙️ Pace Settings</h3>
+          <div class="card-header" style="margin-bottom:6px;">
+            <h3 class="card-title">⚙️ Generator Settings</h3>
           </div>
-          <div class="field">
-            <label>Daily Jadeed Pace</label>
-            <div id="pacePresetChips" class="sipara-row">
-              <button type="button" class="chip" data-pace-mode="pages" data-pace-val="1">1 Page</button>
-              <button type="button" class="chip active" data-pace-mode="pages" data-pace-val="0.5">½ Page</button>
-              <button type="button" class="chip" data-pace-mode="pages" data-pace-val="0.25">¼ Page</button>
-              <button type="button" class="chip" data-pace-mode="ayahs" data-pace-val="5">Custom Ayahs</button>
-            </div>
+
+          <!-- Compact Sub-Tabs for Murajat / Juz'Hali / Jadeed -->
+          <div class="seg-tabs cols-3" style="margin-top:0;margin-bottom:10px;">
+            <button type="button" id="setTabMr" class="seg-tab active" data-set-tab="murajat">📖 Murajat</button>
+            <button type="button" id="setTabJh" class="seg-tab" data-set-tab="juzulhali">📑 Juz'Hali</button>
+            <button type="button" id="setTabJd" class="seg-tab" data-set-tab="jadeed">✨ Jadeed</button>
           </div>
-          <div id="customAyahsWrap" class="field hidden">
-            <label for="planCustomAyahs">Ayahs Per Day</label>
-            <input id="planCustomAyahs" class="input" type="number" min="1" max="100" value="5" />
-          </div>
-          <div class="field">
-            <label for="planStartSurah">Start Surah</label>
-            <select id="planStartSurah" class="select"></select>
-          </div>
-          <div class="two-col">
+
+          <!-- Sub-Panel 1: MURAJAT GENERATOR -->
+          <div id="setPanelMr">
             <div class="field">
-              <label for="planStartAyah">Start Ayah</label>
-              <input id="planStartAyah" class="input" type="number" min="1" value="1" />
+              <label>Daily Murajat Pace</label>
+              <div id="mrPaceChips" class="sipara-row">
+                <button type="button" class="chip" data-mr-pace="0.25">¼ Sipara</button>
+                <button type="button" class="chip" data-mr-pace="0.5">½ Sipara</button>
+                <button type="button" class="chip active" data-mr-pace="1">1 Sipara</button>
+                <button type="button" class="chip" data-mr-pace="2">2 Siparas</button>
+              </div>
+            </div>
+            <div class="two-col">
+              <div class="field">
+                <label for="planMrFrom">From Sipara</label>
+                <select id="planMrFrom" class="select"></select>
+              </div>
+              <div class="field">
+                <label for="planMrTo">To Sipara</label>
+                <select id="planMrTo" class="select"></select>
+              </div>
             </div>
             <div class="field">
-              <label for="planDirection">Order</label>
-              <select id="planDirection" class="select">
-                <option value="reverse">114 → 1 (Rev)</option>
-                <option value="forward">1 → 114 (Fwd)</option>
+              <label for="planMrDirection">Rotation Order</label>
+              <select id="planMrDirection" class="select">
+                <option value="reverse">30 → 1 (Reverse / Juz Amma First)</option>
+                <option value="forward">1 → 30 (Forward)</option>
               </select>
             </div>
           </div>
+
+          <!-- Sub-Panel 2: JUZ'UL HALI GENERATOR -->
+          <div id="setPanelJh" class="hidden">
+            <div class="field">
+              <label>Juz'ul Hali Mode</label>
+              <div id="jhModeChips" class="sipara-row">
+                <button type="button" class="chip active" data-jh-mode="fixed">Fixed Pages</button>
+                <button type="button" class="chip" data-jh-mode="rotate">Rotating Ranges</button>
+                <button type="button" class="chip" data-jh-mode="progressive">Progressive</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="planJhSipara">Current Sipara Label (Optional)</label>
+              <select id="planJhSipara" class="select"></select>
+            </div>
+            <!-- Fixed Pages Options -->
+            <div id="jhFixedWrap" class="field">
+              <label for="planJhFixedPages">Pages Per Day (1–10)</label>
+              <input id="planJhFixedPages" class="input" type="number" min="1" max="10" value="3" />
+            </div>
+            <!-- Rotating Page Ranges Options -->
+            <div id="jhRotateWrap" class="two-col hidden">
+              <div class="field">
+                <label for="planJhTotalMem">Total Pages Mem.</label>
+                <input id="planJhTotalMem" class="input" type="number" min="2" max="20" value="12" />
+              </div>
+              <div class="field">
+                <label for="planJhChunk">Pages Per Day</label>
+                <input id="planJhChunk" class="input" type="number" min="1" max="10" value="4" />
+              </div>
+            </div>
+            <!-- Progressive Growing Options -->
+            <div id="jhProgWrap" class="hidden">
+              <div class="two-col">
+                <div class="field">
+                  <label for="planJhStartPages">Start Pages</label>
+                  <input id="planJhStartPages" class="input" type="number" min="1" max="10" value="3" />
+                </div>
+                <div class="field">
+                  <label for="planJhMaxCap">Max Cap (Pages)</label>
+                  <input id="planJhMaxCap" class="input" type="number" min="2" max="20" value="10" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="planJhGrowEvery">+1 Page Every (Working Days)</label>
+                <select id="planJhGrowEvery" class="select">
+                  <option value="1">Every 1 working day</option>
+                  <option value="2" selected>Every 2 working days (½p/day Jadeed)</option>
+                  <option value="4">Every 4 working days (¼p/day Jadeed)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-Panel 3: JADEED GENERATOR -->
+          <div id="setPanelJd" class="hidden">
+            <div class="field">
+              <label>Daily Jadeed Pace</label>
+              <div id="pacePresetChips" class="sipara-row">
+                <button type="button" class="chip" data-pace-mode="pages" data-pace-val="1">1 Page</button>
+                <button type="button" class="chip active" data-pace-mode="pages" data-pace-val="0.5">½ Page</button>
+                <button type="button" class="chip" data-pace-mode="pages" data-pace-val="0.25">¼ Page</button>
+                <button type="button" class="chip" data-pace-mode="ayahs" data-pace-val="5">Custom Ayahs</button>
+              </div>
+            </div>
+            <div id="customAyahsWrap" class="field hidden">
+              <label for="planCustomAyahs">Ayahs Per Day</label>
+              <input id="planCustomAyahs" class="input" type="number" min="1" max="100" value="5" />
+            </div>
+            <div class="field">
+              <label for="planStartSurah">Start Surah</label>
+              <select id="planStartSurah" class="select"></select>
+            </div>
+            <div class="two-col">
+              <div class="field">
+                <label for="planStartAyah">Start Ayah</label>
+                <input id="planStartAyah" class="input" type="number" min="1" value="1" />
+              </div>
+              <div class="field">
+                <label for="planDirection">Order</label>
+                <select id="planDirection" class="select">
+                  <option value="reverse">114 → 1 (Rev)</option>
+                  <option value="forward">1 → 114 (Fwd)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
           <button id="generatePlanBtn" class="btn btn-gold btn-block" type="button">⚡ Generate Month Plan</button>
         </div>
 
@@ -390,7 +506,7 @@
     </div>
   </div>
 
-  <script type="module" src="/teacher.js?v=20261130"></script>
+  <script type="module" src="/teacher.js?v=20261130b"></script>
 </body>
 </html>
 

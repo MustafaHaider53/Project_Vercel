@@ -8,6 +8,7 @@ import {
   nowPKT,
   nowUtcIso,
 } from "../../_lib/supabase.js";
+import { calcMarks } from "../../_lib/quran.js";
 import { buildTakhteetPlanHtml, sendHtmlEmail } from "../../_lib/email.js";
 
 function sentinelDate(year, month) {
@@ -24,7 +25,7 @@ export default async function handler(req, res) {
 
   const source = getPrimarySource();
 
-  // GET locked plan + actuals for month + latest position
+  // GET locked plan + 3-track actuals for month + smart suggestions
   if (req.method === "GET") {
     try {
       const today = nowPKT();
@@ -37,7 +38,15 @@ export default async function handler(req, res) {
       const toDate = `${year}-${String(month).padStart(2, "0")}-${String(daysInMonth(year, month)).padStart(2, "0")}`;
       const lockDate = sentinelDate(year, month);
 
-      const [lockRow, monthActuals, latestBefore, latestAny] = await Promise.all([
+      const [
+        lockRow,
+        monthActuals,
+        latestBefore,
+        latestAny,
+        monthSessions,
+        recentMurajat,
+        recentJuzulhali,
+      ] = await Promise.all([
         supabaseSelectSingle(source, "takhteet_daily", {
           select: "murajat_text_raw,juzulhali_text_raw,updated_at",
           student_id: `eq.${studentId}`,
@@ -60,6 +69,26 @@ export default async function handler(req, res) {
           student_id: `eq.${studentId}`,
           order: "activity_date.desc,created_at.desc",
         }),
+        supabaseSelect(source, "listening_sessions", {
+          select: "id,activity_date,mode,page_number,mistake_counts(manual_marks,talqeen,tanbeeh,is_zero_marks)",
+          student_id: `eq.${studentId}`,
+          and: `(activity_date.gte.${fromDate},activity_date.lte.${toDate})`,
+          order: "activity_date.asc,created_at.asc",
+        }),
+        supabaseSelect(source, "listening_sessions", {
+          select: "page_number",
+          student_id: `eq.${studentId}`,
+          mode: "eq.murajat",
+          order: "activity_date.desc,created_at.desc",
+          limit: "30",
+        }),
+        supabaseSelect(source, "listening_sessions", {
+          select: "page_number",
+          student_id: `eq.${studentId}`,
+          mode: "eq.juzulhali",
+          order: "activity_date.desc,created_at.desc",
+          limit: "10",
+        }),
       ]);
 
       let lockedPlan = null;
@@ -71,8 +100,8 @@ export default async function handler(req, res) {
         }
       }
 
-      // Distinct recited days in this month (fixes Streamlit duplicate-day counting bug!)
-      const distinctDates = new Set(monthActuals.map((a) => a.activity_date));
+      // Jadeed actuals
+      const distinctJadeedDates = new Set(monthActuals.map((a) => a.activity_date));
       const latestActual = monthActuals.length > 0 ? monthActuals[monthActuals.length - 1] : null;
       const latestActualSurah = latestActual
         ? (Array.isArray(latestActual.surahs) ? latestActual.surahs[0] : latestActual.surahs)
@@ -83,13 +112,59 @@ export default async function handler(req, res) {
         ? (Array.isArray(startRef.surahs) ? startRef.surahs[0] : startRef.surahs)
         : null;
 
+      // Murajat & Juz'ul Hali monthly actuals
+      const mrDates = new Set();
+      let mrCount = 0;
+      let mrMarksSum = 0;
+      let mrMarksCnt = 0;
+
+      const jhDates = new Set();
+      let jhPages = 0;
+      let jhMarksSum = 0;
+      let jhMarksCnt = 0;
+
+      for (const s of monthSessions) {
+        const mc = Array.isArray(s.mistake_counts) ? s.mistake_counts[0] : s.mistake_counts;
+        if (!mc) continue;
+        const m = calcMarks(mc);
+        if (s.mode === "murajat") {
+          mrDates.add(s.activity_date);
+          mrCount++;
+          if (typeof m === "number") {
+            mrMarksSum += m;
+            mrMarksCnt++;
+          }
+        } else if (s.mode === "juzulhali") {
+          jhDates.add(s.activity_date);
+          const pVal = Number(s.page_number);
+          jhPages += pVal >= 1 && pVal <= 30 ? pVal : 1;
+          if (typeof m === "number") {
+            jhMarksSum += m;
+            jhMarksCnt++;
+          }
+        }
+      }
+
+      // Infer student's memorized Murajat Sipara range from history
+      const seenSiparas = [];
+      for (const r of recentMurajat) {
+        const p = Number(r.page_number);
+        if (p >= 1 && p <= 30 && !seenSiparas.includes(p)) seenSiparas.push(p);
+      }
+      const fromSipara = seenSiparas.length ? Math.max(...seenSiparas) : 30;
+      const toSipara = seenSiparas.length ? Math.min(...seenSiparas) : 28;
+
+      // Infer student's typical Juz'ul Hali daily pages
+      const validJh = recentJuzulhali.map((r) => Number(r.page_number)).filter((p) => p >= 1 && p <= 10);
+      const suggestedJhPages = validJh.length ? validJh[0] : 3;
+
       return res.status(200).json({
         year,
         month,
         locked: Boolean(lockedPlan),
         plan: lockedPlan,
         actuals: {
-          distinct_days: distinctDates.size,
+          distinct_days: distinctJadeedDates.size,
           total_entries: monthActuals.length,
           latest: latestActual
             ? {
@@ -100,6 +175,16 @@ export default async function handler(req, res) {
                 ayah: Number(latestActual.ayah_number),
               }
             : null,
+          murajat: {
+            distinct_days: mrDates.size,
+            total_sessions: mrCount,
+            avg_marks: mrMarksCnt > 0 ? Number((mrMarksSum / mrMarksCnt).toFixed(1)) : null,
+          },
+          juzulhali: {
+            distinct_days: jhDates.size,
+            total_pages: jhPages,
+            avg_marks: jhMarksCnt > 0 ? Number((jhMarksSum / jhMarksCnt).toFixed(1)) : null,
+          },
         },
         suggested_start: startRef
           ? {
@@ -109,6 +194,14 @@ export default async function handler(req, res) {
               ayah: Number(startRef.ayah_number),
             }
           : null,
+        suggested_murajat: {
+          from_sipara: fromSipara,
+          to_sipara: toSipara,
+          recent_siparas: seenSiparas.sort((a, b) => b - a),
+        },
+        suggested_juzulhali: {
+          pages: suggestedJhPages,
+        },
       });
     } catch (err) {
       return res.status(500).json({ error: err.message });
@@ -134,7 +227,7 @@ export default async function handler(req, res) {
     }
   }
 
-  // POST: Lock plan (works even WITHOUT email!) OR send plan email
+  // POST: Lock unified 3-track plan OR send unified plan email
   if (req.method === "POST") {
     try {
       const body = await readJsonBody(req);
@@ -147,10 +240,17 @@ export default async function handler(req, res) {
       }
 
       if (action === "lock") {
+        const tracks = {
+          murajat: Boolean(body.tracks?.murajat),
+          juzulhali: Boolean(body.tracks?.juzulhali),
+          jadeed: body.tracks?.jadeed !== undefined ? Boolean(body.tracks.jadeed) : true,
+        };
         const planPayload = {
-          version: 2,
+          version: 3,
           year,
           month,
+          tracks,
+          settings: body.settings || null,
           pace_mode: body.pace_mode || "pages",
           pace_value: body.pace_value || 0.5,
           days: Array.isArray(body.days) ? body.days : [],
@@ -199,10 +299,11 @@ export default async function handler(req, res) {
           studentName: student.full_name,
           monthLabel,
           days: body.days || [],
+          tracks: body.tracks || null,
         });
         await sendHtmlEmail({
           to: student.email.trim(),
-          subject: `Monthly Jadeed Takhteet Plan — ${monthLabel} (${student.full_name})`,
+          subject: `Monthly Takhteet Plan — ${monthLabel} (${student.full_name})`,
           html,
         });
         return res.status(200).json({ ok: true, to: student.email.trim() });
@@ -216,4 +317,3 @@ export default async function handler(req, res) {
 
   return res.status(405).json({ error: "Method not allowed" });
 }
-

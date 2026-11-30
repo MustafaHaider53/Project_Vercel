@@ -242,40 +242,66 @@ export function buildAbsenceHtml(summary) {
   </body></html>`;
 }
 
-export function buildTakhteetPlanHtml({ studentName, monthLabel, days }) {
-  const rows = (days || [])
+export function buildTakhteetPlanHtml({ studentName, monthLabel, days, tracks = null }) {
+  const dayList = Array.isArray(days) ? days : [];
+  const hasMr = tracks ? Boolean(tracks.murajat) : dayList.some((d) => d.include && d.murajat_label);
+  const hasJh = tracks ? Boolean(tracks.juzulhali) : dayList.some((d) => d.include && d.juzulhali_label);
+  const hasJd = tracks
+    ? Boolean(tracks.jadeed)
+    : dayList.some((d) => d.include && (d.surah_name || d.Surah)) || (!hasMr && !hasJh);
+
+  const trackNames = [];
+  if (hasMr) trackNames.push("Murajat");
+  if (hasJh) trackNames.push("Juz'ul Hali");
+  if (hasJd) trackNames.push("Jadeed");
+  const subtitleTracks = trackNames.length ? trackNames.join(" · ") : "Takhteet";
+
+  const colCount = 1 + (hasMr ? 1 : 0) + (hasJh ? 1 : 0) + (hasJd ? 1 : 0);
+
+  const headerCols = [
+    `<th style="border:1px solid #e0dcd5;padding:7px;text-align:left;background:#f7f5f0;color:#0E6B50;">Date</th>`,
+    hasMr
+      ? `<th style="border:1px solid #e0dcd5;padding:7px;text-align:left;background:#eef6ff;color:#1d4ed8;">Murajat</th>`
+      : "",
+    hasJh
+      ? `<th style="border:1px solid #e0dcd5;padding:7px;text-align:left;background:#fffbeb;color:#b45309;">Juz'ul Hali</th>`
+      : "",
+    hasJd
+      ? `<th style="border:1px solid #e0dcd5;padding:7px;text-align:left;background:#ecfdf5;color:#0E6B50;">Jadeed</th>`
+      : "",
+  ].join("");
+
+  const rows = dayList
     .map((d) => {
       if (!d.include) {
         return `<tr style="background:#faf9f6;color:#999;">
           <td style="border:1px solid #e0dcd5;padding:6px 8px;">${esc(d.date)} (${esc(d.day)})</td>
-          <td colspan="3" style="border:1px solid #e0dcd5;padding:6px 8px;text-align:center;font-style:italic;">Off / Holiday</td>
+          <td colspan="${Math.max(1, colCount - 1)}" style="border:1px solid #e0dcd5;padding:6px 8px;text-align:center;font-style:italic;">Off / Holiday</td>
         </tr>`;
       }
+      const jdText = d.surah_name
+        ? `<b>${esc(d.surah_name)}</b> · P:${esc(d.page)} · A:${esc(d.from_ayah)}–${esc(d.to_ayah)}`
+        : "—";
       return `<tr>
-        <td style="border:1px solid #e0dcd5;padding:6px 8px;font-weight:600;">${esc(d.date)} (${esc(d.day)})</td>
-        <td style="border:1px solid #e0dcd5;padding:6px 8px;color:#0E6B50;font-weight:600;">${esc(d.surah_name)}</td>
-        <td style="border:1px solid #e0dcd5;padding:6px 8px;text-align:center;">Page ${esc(d.page)}</td>
-        <td style="border:1px solid #e0dcd5;padding:6px 8px;text-align:center;">Ayah ${esc(d.from_ayah)}–${esc(d.to_ayah)}</td>
+        <td style="border:1px solid #e0dcd5;padding:6px 8px;font-weight:600;white-space:nowrap;">${esc(d.date)} (${esc(d.day)})</td>
+        ${hasMr ? `<td style="border:1px solid #e0dcd5;padding:6px 8px;color:#1e40af;font-weight:600;">${esc(d.murajat_label || "—")}</td>` : ""}
+        ${hasJh ? `<td style="border:1px solid #e0dcd5;padding:6px 8px;color:#92400e;font-weight:600;">${esc(d.juzulhali_label || "—")}</td>` : ""}
+        ${hasJd ? `<td style="border:1px solid #e0dcd5;padding:6px 8px;color:#0E6B50;">${jdText}</td>` : ""}
       </tr>`;
     })
     .join("");
 
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
   <body style="font-family:Georgia,'Times New Roman',serif;background:#f7f6f2;color:#333;margin:0;padding:12px;">
-    <div style="max-width:640px;margin:0 auto;background:#fff;border:1px solid #e8e4db;border-radius:8px;overflow:hidden;">
+    <div style="max-width:680px;margin:0 auto;background:#fff;border:1px solid #e8e4db;border-radius:8px;overflow:hidden;">
       <div style="background:#0E6B50;border-bottom:4px solid #D4AF37;padding:20px;text-align:center;">
         <h1 style="color:#fff;margin:0;font-size:18px;font-weight:normal;">Al Madrasa-tus-Saifiyah-tul-Burhaniyah</h1>
-        <p style="color:#D4AF37;margin:4px 0 0;font-size:12px;text-transform:uppercase;">Monthly Jadeed Takhteet — ${esc(monthLabel)}</p>
+        <p style="color:#D4AF37;margin:4px 0 0;font-size:12px;text-transform:uppercase;">Monthly Takhteet (${esc(subtitleTracks)}) — ${esc(monthLabel)}</p>
       </div>
       <div style="padding:18px;">
-        <p style="margin-top:0;">Salaam Jameel <b>${esc(studentName)}</b>,<br>Here is your Monthly Jadeed Takhteet schedule for <b>${esc(monthLabel)}</b>:</p>
-        <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
-          <thead><tr style="background:#f7f5f0;color:#0E6B50;">
-            <th style="border:1px solid #e0dcd5;padding:7px;text-align:left;">Date</th>
-            <th style="border:1px solid #e0dcd5;padding:7px;text-align:left;">Surah</th>
-            <th style="border:1px solid #e0dcd5;padding:7px;text-align:center;">Page</th>
-            <th style="border:1px solid #e0dcd5;padding:7px;text-align:center;">Ayahs</th>
-          </tr></thead>
+        <p style="margin-top:0;">Salaam Jameel <b>${esc(studentName)}</b>,<br>Here is your Monthly Takhteet schedule for <b>${esc(monthLabel)}</b>:</p>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+          <thead><tr>${headerCols}</tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>
