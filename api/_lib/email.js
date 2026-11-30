@@ -104,19 +104,19 @@ export function buildDailyProgressHtml(summary) {
         const marks = calcMarks(counts);
         const badges = formatBadges(counts);
         return `<tr>
-          <td style="border:1px solid #e0dcd5;padding:8px;font-weight:bold;color:#0E6B50;">${esc(formatMurajatLabel(m))}${badges}</td>
-          <td style="border:1px solid #e0dcd5;padding:8px;text-align:center;">${Number(counts.irab) > 0 ? "Yes" : "-"}</td>
-          <td style="border:1px solid #e0dcd5;padding:8px;text-align:center;font-weight:bold;color:#0E6B50;">${marks !== null ? `${marks.toFixed(1)}/10` : "-"}</td>
+          <td style="border:1px solid #e0dcd5;padding:7px 6px;font-weight:bold;color:#0E6B50;word-wrap:break-word;overflow-wrap:anywhere;">${esc(formatMurajatLabel(m))}${badges}</td>
+          <td style="border:1px solid #e0dcd5;padding:7px 4px;text-align:center;">${Number(counts.irab) > 0 ? "Yes" : "-"}</td>
+          <td style="border:1px solid #e0dcd5;padding:7px 4px;text-align:center;font-weight:bold;color:#0E6B50;white-space:nowrap;">${marks !== null ? `${marks.toFixed(1)}/10` : "-"}</td>
         </tr>`;
       })
       .join("");
     murajatHtml = `
-      <h3 style="color:#0E6B50;border-bottom:2px solid #D4AF37;padding-bottom:4px;margin-top:22px;">1. Murajat</h3>
-      <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:8px;">
+      <h3 style="color:#0E6B50;border-bottom:2px solid #D4AF37;padding-bottom:4px;margin:18px 0 6px;font-size:15px;">1. Murajat</h3>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px;">
         <thead><tr style="background:#f7f5f0;color:#0E6B50;">
-          <th style="border:1px solid #e0dcd5;padding:8px;text-align:left;">Sipara / Surah</th>
-          <th style="border:1px solid #e0dcd5;padding:8px;text-align:center;width:54px;">I'rab</th>
-          <th style="border:1px solid #e0dcd5;padding:8px;text-align:center;width:68px;">Marks</th>
+          <th style="border:1px solid #e0dcd5;padding:6px;text-align:left;">Sipara / Surah</th>
+          <th style="border:1px solid #e0dcd5;padding:6px 4px;text-align:center;width:44px;">I'rab</th>
+          <th style="border:1px solid #e0dcd5;padding:6px 4px;text-align:center;width:58px;">Marks</th>
         </tr></thead>
         <tbody>${rows}</tbody>
       </table>`;
@@ -130,19 +130,19 @@ export function buildDailyProgressHtml(summary) {
         const marks = calcMarks(counts);
         const badges = formatBadges(counts);
         return `<tr>
-          <td style="border:1px solid #e0dcd5;padding:8px;font-weight:bold;color:#0E6B50;">${esc(formatJuzulhaliLabel(j))}${badges}</td>
-          <td style="border:1px solid #e0dcd5;padding:8px;text-align:center;">${Number(counts.irab) > 0 ? "Yes" : "-"}</td>
-          <td style="border:1px solid #e0dcd5;padding:8px;text-align:center;font-weight:bold;color:#0E6B50;">${marks !== null ? `${marks.toFixed(1)}/10` : "-"}</td>
+          <td style="border:1px solid #e0dcd5;padding:7px 6px;font-weight:bold;color:#0E6B50;word-wrap:break-word;overflow-wrap:anywhere;">${esc(formatJuzulhaliLabel(j))}${badges}</td>
+          <td style="border:1px solid #e0dcd5;padding:7px 4px;text-align:center;">${Number(counts.irab) > 0 ? "Yes" : "-"}</td>
+          <td style="border:1px solid #e0dcd5;padding:7px 4px;text-align:center;font-weight:bold;color:#0E6B50;white-space:nowrap;">${marks !== null ? `${marks.toFixed(1)}/10` : "-"}</td>
         </tr>`;
       })
       .join("");
     juzulhaliHtml = `
-      <h3 style="color:#0E6B50;border-bottom:2px solid #D4AF37;padding-bottom:4px;margin-top:22px;">2. Juz'ul Hali</h3>
-      <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:8px;">
+      <h3 style="color:#0E6B50;border-bottom:2px solid #D4AF37;padding-bottom:4px;margin:18px 0 6px;font-size:15px;">2. Juz'ul Hali</h3>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px;">
         <thead><tr style="background:#f7f5f0;color:#0E6B50;">
-          <th style="border:1px solid #e0dcd5;padding:8px;text-align:left;">Pages Recited</th>
-          <th style="border:1px solid #e0dcd5;padding:8px;text-align:center;width:54px;">I'rab</th>
-          <th style="border:1px solid #e0dcd5;padding:8px;text-align:center;width:68px;">Marks</th>
+          <th style="border:1px solid #e0dcd5;padding:6px;text-align:left;">Pages Recited</th>
+          <th style="border:1px solid #e0dcd5;padding:6px 4px;text-align:center;width:44px;">I'rab</th>
+          <th style="border:1px solid #e0dcd5;padding:6px 4px;text-align:center;width:58px;">Marks</th>
         </tr></thead>
         <tbody>${rows}</tbody>
       </table>`;
@@ -152,7 +152,7 @@ export function buildDailyProgressHtml(summary) {
   if (summary.no_jadeed) {
     const reasons = formatJadeedReasons(summary.no_jadeed_details || {});
     jadeedHtml = `
-      <h3 style="color:#0E6B50;border-bottom:2px solid #D4AF37;padding-bottom:4px;margin-top:22px;">3. Jadeed</h3>
+      <h3 style="color:#0E6B50;border-bottom:2px solid #D4AF37;padding-bottom:4px;margin:18px 0 6px;font-size:15px;">3. Jadeed</h3>
       <p style="font-size:13px;color:#666;font-style:italic;margin:6px 0;">No Jadeed lesson recorded for today.</p>
       ${reasons ? `<div style="margin-top:6px;"><strong style="color:#c2410c;font-size:12px;">Reason:</strong> ${reasons}</div>` : ""}`;
   } else if (summary.jadeed?.length) {
@@ -161,22 +161,22 @@ export function buildDailyProgressHtml(summary) {
         const s = Array.isArray(jd.surahs) ? jd.surahs[0] || {} : jd.surahs || {};
         const flags = formatJadeedReasons(jd);
         return `<tr>
-          <td style="border:1px solid #e0dcd5;padding:8px;font-weight:bold;color:#0E6B50;">
-            ${esc(s.name_en || "Surah")} ${s.name_ar ? `<span style="font-size:11px;color:#777;">(${esc(s.name_ar)})</span>` : ""}
+          <td style="border:1px solid #e0dcd5;padding:7px 6px;font-weight:bold;color:#0E6B50;word-wrap:break-word;overflow-wrap:anywhere;">
+            ${esc(s.name_en || "Surah")}${s.name_ar ? ` <span style="font-size:11px;color:#777;font-weight:normal;">(${esc(s.name_ar)})</span>` : ""}
             ${flags ? `<div style="margin-top:4px;">${flags}</div>` : ""}
           </td>
-          <td style="border:1px solid #e0dcd5;padding:8px;text-align:center;">Page ${esc(jd.page_number || "-")}</td>
-          <td style="border:1px solid #e0dcd5;padding:8px;text-align:center;">Ayah ${esc(jd.ayah_number || "-")}</td>
+          <td style="border:1px solid #e0dcd5;padding:7px 4px;text-align:center;white-space:nowrap;">${esc(jd.page_number || "-")}</td>
+          <td style="border:1px solid #e0dcd5;padding:7px 4px;text-align:center;white-space:nowrap;">${esc(jd.ayah_number || "-")}</td>
         </tr>`;
       })
       .join("");
     jadeedHtml = `
-      <h3 style="color:#0E6B50;border-bottom:2px solid #D4AF37;padding-bottom:4px;margin-top:22px;">3. Jadeed (New Lesson)</h3>
-      <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:8px;">
+      <h3 style="color:#0E6B50;border-bottom:2px solid #D4AF37;padding-bottom:4px;margin:18px 0 6px;font-size:15px;">3. Jadeed (New Lesson)</h3>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px;">
         <thead><tr style="background:#f7f5f0;color:#0E6B50;">
-          <th style="border:1px solid #e0dcd5;padding:8px;text-align:left;">Surah</th>
-          <th style="border:1px solid #e0dcd5;padding:8px;text-align:center;width:80px;">Page</th>
-          <th style="border:1px solid #e0dcd5;padding:8px;text-align:center;width:80px;">Ayah</th>
+          <th style="border:1px solid #e0dcd5;padding:6px;text-align:left;">Surah</th>
+          <th style="border:1px solid #e0dcd5;padding:6px 4px;text-align:center;width:50px;">Page</th>
+          <th style="border:1px solid #e0dcd5;padding:6px 4px;text-align:center;width:50px;">Ayah</th>
         </tr></thead>
         <tbody>${rows}</tbody>
       </table>`;
@@ -189,8 +189,8 @@ export function buildDailyProgressHtml(summary) {
   const hwJd = (t.jadeed_text_raw || t.jadeed_text_clean || "").trim();
   if (hwM || hwJ || hwJd) {
     hwHtml = `
-      <h3 style="color:#0E6B50;border-bottom:2px solid #D4AF37;padding-bottom:4px;margin-top:22px;">4. Homework Assigned</h3>
-      <div style="background:#fcfbfa;border:1px solid #e8e4db;border-radius:6px;padding:12px 14px;margin-top:8px;">
+      <h3 style="color:#0E6B50;border-bottom:2px solid #D4AF37;padding-bottom:4px;margin:18px 0 6px;font-size:15px;">4. Homework Assigned</h3>
+      <div style="background:#fcfbfa;border:1px solid #e8e4db;border-radius:6px;padding:10px 12px;margin-top:6px;word-wrap:break-word;overflow-wrap:anywhere;">
         ${formatHwBlock("Murajat Homework", hwM)}
         ${formatHwBlock("Juz'ul Hali Homework", hwJ)}
         ${formatHwBlock("Jadeed Homework", hwJd)}
@@ -198,22 +198,28 @@ export function buildDailyProgressHtml(summary) {
   }
 
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
-  <body style="font-family:Georgia,'Times New Roman',serif;background:#f7f6f2;color:#333;margin:0;padding:12px;">
-    <div style="max-width:600px;margin:0 auto;background:#fff;border:1px solid #e8e4db;border-radius:8px;overflow:hidden;">
-      <div style="background:#0E6B50;border-bottom:4px solid #D4AF37;padding:22px;text-align:center;">
-        <h1 style="color:#fff;margin:0;font-size:19px;font-weight:normal;">Al Madrasa-tus-Saifiyah-tul-Burhaniyah</h1>
-        <p style="color:#D4AF37;margin:5px 0 0;font-size:12px;text-transform:uppercase;letter-spacing:1px;">Daily Tasmee Report</p>
-      </div>
-      <div style="padding:22px;line-height:1.55;">
-        <p>Salaam Jameel <br><b>${studentName}</b>,</p>
-        <p>Below is the summary of your Quran recitation progress for <b>${dateStr}</b>:</p>
-        ${murajatHtml}${juzulhaliHtml}${jadeedHtml}${hwHtml}
-        <p style="margin-top:24px;font-size:13px;font-style:italic;color:#555;text-align:center;">"أَوْ زِدْ عَلَيْهِ وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا"</p>
-      </div>
-      <div style="background:#f7f5f0;border-top:1px solid #e8e4db;padding:12px;text-align:center;font-size:11px;color:#777;">
-        Automated progress report — Al Madrasa-tus-Saifiyah-tul-Burhaniyah
-      </div>
-    </div>
+  <body style="font-family:Georgia,'Times New Roman',serif;background:#f7f6f2;color:#333;margin:0;padding:6px;-webkit-text-size-adjust:100%;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin:0 auto;background:#fff;border:1px solid #e8e4db;border-radius:8px;">
+      <tr>
+        <td style="background:#0E6B50;border-bottom:4px solid #D4AF37;padding:16px 12px;text-align:center;border-radius:7px 7px 0 0;">
+          <h1 style="color:#fff;margin:0;font-size:17px;font-weight:normal;line-height:1.3;">Al Madrasa-tus-Saifiyah-tul-Burhaniyah</h1>
+          <p style="color:#D4AF37;margin:4px 0 0;font-size:11.5px;text-transform:uppercase;letter-spacing:0.8px;">Daily Tasmee Report</p>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:14px 12px;line-height:1.5;font-size:13.5px;">
+          <p style="margin:0 0 10px;">Salaam Jameel <br><b>${studentName}</b>,</p>
+          <p style="margin:0 0 8px;">Below is the summary of your Quran recitation progress for <b>${dateStr}</b>:</p>
+          ${murajatHtml}${juzulhaliHtml}${jadeedHtml}${hwHtml}
+          <p style="margin:20px 0 4px;font-size:13px;font-style:italic;color:#555;text-align:center;">"أَوْ زِدْ عَلَيْهِ وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا"</p>
+        </td>
+      </tr>
+      <tr>
+        <td style="background:#f7f5f0;border-top:1px solid #e8e4db;padding:10px;text-align:center;font-size:11px;color:#777;border-radius:0 0 7px 7px;">
+          Automated progress report — Al Madrasa-tus-Saifiyah-tul-Burhaniyah
+        </td>
+      </tr>
+    </table>
   </body></html>`;
 }
 
@@ -221,24 +227,30 @@ export function buildAbsenceHtml(summary) {
   const studentName = esc(summary.student_name || "Student");
   const dateStr = esc(formatLongDate(summary.activity_date));
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
-  <body style="font-family:Georgia,'Times New Roman',serif;background:#f7f6f2;color:#333;margin:0;padding:12px;">
-    <div style="max-width:600px;margin:0 auto;background:#fff;border:1px solid #e8e4db;border-radius:8px;overflow:hidden;">
-      <div style="background:#721c24;border-bottom:4px solid #D4AF37;padding:22px;text-align:center;">
-        <h1 style="color:#fff;margin:0;font-size:19px;font-weight:normal;">Al Madrasa-tus-Saifiyah-tul-Burhaniyah</h1>
-        <p style="color:#f8d7da;margin:5px 0 0;font-size:12px;text-transform:uppercase;font-weight:bold;">URGENT: Absence Warning Notice</p>
-      </div>
-      <div style="padding:22px;line-height:1.6;">
-        <p>Salaam Jameel <br><b>${studentName}</b>,</p>
-        <div style="background:#f8d7da;border:1px solid #f5c6cb;color:#721c24;padding:14px;border-radius:6px;margin:14px 0;font-size:14px;">
-          We noticed that you did not attend your Tasmee session today, <b>${dateStr}</b>.
-        </div>
-        <p>Consistency and daily presence are fundamental pillars of memorizing and retaining the Holy Quran. Kindly contact your teacher immediately to explain your absence.</p>
-        <p style="margin-top:20px;font-weight:bold;color:#721c24;">Al Madrasa-tus-Saifiyah-tul-Burhaniyah Administration</p>
-      </div>
-      <div style="background:#f7f5f0;border-top:1px solid #e8e4db;padding:12px;text-align:center;font-size:11px;color:#777;">
-        Official administrative notice — Al Madrasa-tus-Saifiyah-tul-Burhaniyah
-      </div>
-    </div>
+  <body style="font-family:Georgia,'Times New Roman',serif;background:#f7f6f2;color:#333;margin:0;padding:6px;-webkit-text-size-adjust:100%;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin:0 auto;background:#fff;border:1px solid #e8e4db;border-radius:8px;">
+      <tr>
+        <td style="background:#721c24;border-bottom:4px solid #D4AF37;padding:16px 12px;text-align:center;border-radius:7px 7px 0 0;">
+          <h1 style="color:#fff;margin:0;font-size:17px;font-weight:normal;line-height:1.3;">Al Madrasa-tus-Saifiyah-tul-Burhaniyah</h1>
+          <p style="color:#f8d7da;margin:4px 0 0;font-size:11.5px;text-transform:uppercase;font-weight:bold;">URGENT: Absence Warning Notice</p>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:14px 12px;line-height:1.55;font-size:13.5px;">
+          <p style="margin:0 0 10px;">Salaam Jameel <br><b>${studentName}</b>,</p>
+          <div style="background:#f8d7da;border:1px solid #f5c6cb;color:#721c24;padding:12px;border-radius:6px;margin:12px 0;font-size:13.5px;">
+            We noticed that you did not attend your Tasmee session today, <b>${dateStr}</b>.
+          </div>
+          <p style="margin:0 0 12px;">Consistency and daily presence are fundamental pillars of memorizing and retaining the Holy Quran. Kindly contact your teacher immediately to explain your absence.</p>
+          <p style="margin:14px 0 0;font-weight:bold;color:#721c24;">Al Madrasa-tus-Saifiyah-tul-Burhaniyah Administration</p>
+        </td>
+      </tr>
+      <tr>
+        <td style="background:#f7f5f0;border-top:1px solid #e8e4db;padding:10px;text-align:center;font-size:11px;color:#777;border-radius:0 0 7px 7px;">
+          Official administrative notice — Al Madrasa-tus-Saifiyah-tul-Burhaniyah
+        </td>
+      </tr>
+    </table>
   </body></html>`;
 }
 
@@ -256,59 +268,70 @@ export function buildTakhteetPlanHtml({ studentName, monthLabel, days, tracks = 
   if (hasJd) trackNames.push("Jadeed");
   const subtitleTracks = trackNames.length ? trackNames.join(" · ") : "Takhteet";
 
-  const colCount = 1 + (hasMr ? 1 : 0) + (hasJh ? 1 : 0) + (hasJd ? 1 : 0);
-
-  const headerCols = [
-    `<th style="border:1px solid #e0dcd5;padding:7px;text-align:left;background:#f7f5f0;color:#0E6B50;">Date</th>`,
-    hasMr
-      ? `<th style="border:1px solid #e0dcd5;padding:7px;text-align:left;background:#eef6ff;color:#1d4ed8;">Murajat</th>`
-      : "",
-    hasJh
-      ? `<th style="border:1px solid #e0dcd5;padding:7px;text-align:left;background:#fffbeb;color:#b45309;">Juz'ul Hali</th>`
-      : "",
-    hasJd
-      ? `<th style="border:1px solid #e0dcd5;padding:7px;text-align:left;background:#ecfdf5;color:#0E6B50;">Jadeed</th>`
-      : "",
-  ].join("");
-
+  // Mobile-first 2-column layout (Date 52px | Stacked Daily Targets) fits 320px Gmail mobile with ZERO horizontal clipping!
   const rows = dayList
     .map((d) => {
+      const dd = String(d.date || "").slice(8, 10) || String(d.date || "");
+      const dayLbl = esc(d.day || "");
       if (!d.include) {
-        return `<tr style="background:#faf9f6;color:#999;">
-          <td style="border:1px solid #e0dcd5;padding:6px 8px;">${esc(d.date)} (${esc(d.day)})</td>
-          <td colspan="${Math.max(1, colCount - 1)}" style="border:1px solid #e0dcd5;padding:6px 8px;text-align:center;font-style:italic;">Off / Holiday</td>
+        return `<tr style="background:#faf9f6;color:#888;">
+          <td style="border:1px solid #e0dcd5;padding:6px 4px;text-align:center;font-size:11.5px;width:50px;"><b>${esc(dd)}</b> ${dayLbl}</td>
+          <td style="border:1px solid #e0dcd5;padding:6px 8px;font-style:italic;font-size:12px;">Off / Holiday</td>
         </tr>`;
       }
-      const jdText = d.surah_name
-        ? `<b>${esc(d.surah_name)}</b> · P:${esc(d.page)} · A:${esc(d.from_ayah)}–${esc(d.to_ayah)}`
-        : "—";
+      const lines = [];
+      if (hasMr && d.murajat_label) {
+        lines.push(`<div style="color:#1d4ed8;font-weight:bold;margin:1px 0;">Murajat: <span style="font-weight:normal;color:#1e3a8a;">${esc(d.murajat_label)}</span></div>`);
+      }
+      if (hasJh && d.juzulhali_label) {
+        lines.push(`<div style="color:#b45309;font-weight:bold;margin:1px 0;">Juz'Hali: <span style="font-weight:normal;color:#78350f;">${esc(d.juzulhali_label)}</span></div>`);
+      }
+      if (hasJd && d.surah_name) {
+        lines.push(
+          `<div style="color:#0E6B50;font-weight:bold;margin:1px 0;">Jadeed: <span style="font-weight:normal;color:#064e3b;"><b>${esc(d.surah_name)}</b> · P:${esc(d.page)} · A:${esc(d.from_ayah)}–${esc(d.to_ayah)}</span></div>`
+        );
+      }
       return `<tr>
-        <td style="border:1px solid #e0dcd5;padding:6px 8px;font-weight:600;white-space:nowrap;">${esc(d.date)} (${esc(d.day)})</td>
-        ${hasMr ? `<td style="border:1px solid #e0dcd5;padding:6px 8px;color:#1e40af;font-weight:600;">${esc(d.murajat_label || "—")}</td>` : ""}
-        ${hasJh ? `<td style="border:1px solid #e0dcd5;padding:6px 8px;color:#92400e;font-weight:600;">${esc(d.juzulhali_label || "—")}</td>` : ""}
-        ${hasJd ? `<td style="border:1px solid #e0dcd5;padding:6px 8px;color:#0E6B50;">${jdText}</td>` : ""}
+        <td style="border:1px solid #e0dcd5;padding:6px 4px;text-align:center;vertical-align:top;background:#fcfbf8;width:50px;">
+          <div style="font-weight:bold;font-size:13px;color:#0E6B50;line-height:1.1;">${esc(dd)}</div>
+          <div style="font-size:10.5px;color:#666;">${dayLbl}</div>
+        </td>
+        <td style="border:1px solid #e0dcd5;padding:6px 8px;font-size:12px;line-height:1.4;word-wrap:break-word;overflow-wrap:anywhere;">
+          ${lines.length ? lines.join("") : "—"}
+        </td>
       </tr>`;
     })
     .join("");
 
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
-  <body style="font-family:Georgia,'Times New Roman',serif;background:#f7f6f2;color:#333;margin:0;padding:12px;">
-    <div style="max-width:680px;margin:0 auto;background:#fff;border:1px solid #e8e4db;border-radius:8px;overflow:hidden;">
-      <div style="background:#0E6B50;border-bottom:4px solid #D4AF37;padding:20px;text-align:center;">
-        <h1 style="color:#fff;margin:0;font-size:18px;font-weight:normal;">Al Madrasa-tus-Saifiyah-tul-Burhaniyah</h1>
-        <p style="color:#D4AF37;margin:4px 0 0;font-size:12px;text-transform:uppercase;">Monthly Takhteet (${esc(subtitleTracks)}) — ${esc(monthLabel)}</p>
-      </div>
-      <div style="padding:18px;">
-        <p style="margin-top:0;">Salaam Jameel <b>${esc(studentName)}</b>,<br>Here is your Monthly Takhteet schedule for <b>${esc(monthLabel)}</b>:</p>
-        <table style="width:100%;border-collapse:collapse;font-size:12px;">
-          <thead><tr>${headerCols}</tr></thead>
-          <tbody>${rows}</tbody>
-        </table>
-      </div>
-      <div style="background:#f7f5f0;border-top:1px solid #e8e4db;padding:10px;text-align:center;font-size:11px;color:#777;">
-        Al Madrasa-tus-Saifiyah-tul-Burhaniyah
-      </div>
-    </div>
+  <body style="font-family:Georgia,'Times New Roman',serif;background:#f7f6f2;color:#333;margin:0;padding:6px;-webkit-text-size-adjust:100%;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin:0 auto;background:#fff;border:1px solid #e8e4db;border-radius:8px;">
+      <tr>
+        <td style="background:#0E6B50;border-bottom:4px solid #D4AF37;padding:16px 12px;text-align:center;border-radius:7px 7px 0 0;">
+          <h1 style="color:#fff;margin:0;font-size:17px;font-weight:normal;line-height:1.3;">Al Madrasa-tus-Saifiyah-tul-Burhaniyah</h1>
+          <p style="color:#D4AF37;margin:4px 0 0;font-size:11.5px;text-transform:uppercase;">Monthly Takhteet (${esc(subtitleTracks)}) — ${esc(monthLabel)}</p>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:12px 10px;">
+          <p style="margin:0 0 10px;font-size:13px;line-height:1.45;">Salaam Jameel <b>${esc(studentName)}</b>,<br>Here is your Monthly Takhteet schedule for <b>${esc(monthLabel)}</b>:</p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;">
+            <thead>
+              <tr style="background:#f7f5f0;color:#0E6B50;font-size:11.5px;">
+                <th style="border:1px solid #e0dcd5;padding:6px 4px;text-align:center;width:50px;">Date</th>
+                <th style="border:1px solid #e0dcd5;padding:6px 8px;text-align:left;">Daily Target (${esc(subtitleTracks)})</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td style="background:#f7f5f0;border-top:1px solid #e8e4db;padding:10px;text-align:center;font-size:11px;color:#777;border-radius:0 0 7px 7px;">
+          Al Madrasa-tus-Saifiyah-tul-Burhaniyah
+        </td>
+      </tr>
+    </table>
   </body></html>`;
 }
 
