@@ -189,13 +189,22 @@ function renderJadeedPages(payload) {
 
   const q = $("jpFilterInput").value.trim().toLowerCase();
   $("jpClearFilterBtn").classList.toggle("visible", q.length > 0);
-  const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+  const normSearch = (s) =>
+    String(s || "")
+      .toLowerCase()
+      .replace(/oo/g, "u")
+      .replace(/ee/g, "i")
+      .replace(/aa/g, "a")
+      .replace(/([a-z])\1+/g, "$1")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  const tokens = q ? normSearch(q).split(/\s+/).filter(Boolean) : [];
 
   let filtered = (payload.rows || []).filter((r) => {
     if (state.jpSourceFilter !== "all" && r.source_id !== state.jpSourceFilter) return false;
     if (state.jpTeacherFilter && !(r.teachers || []).includes(state.jpTeacherFilter) && r.latest_teacher !== state.jpTeacherFilter) return false;
     if (tokens.length) {
-      const hay = `${r.full_name} ${r.its} ${r.class_name} ${r.latest_teacher} ${r.source_label}`.toLowerCase();
+      const hay = normSearch(`${r.full_name} ${r.its} ${r.class_name} ${r.latest_teacher} ${r.source_label}`);
       if (!tokens.every((t) => hay.includes(t))) return false;
     }
     return true;
@@ -217,7 +226,22 @@ function renderJadeedPages(payload) {
       ? "All Schools"
       : (payload.sources.find((s) => s.id === state.jpSourceFilter)?.label || state.jpSourceFilter);
   const mRangeStr = months.length >= 2 ? `${months[0].short} – ${newest.short} ${newest.year}` : newest?.full || "";
-  $("jpRangeLabel").textContent = `${mRangeStr} • ${srcLabel}${state.jpTeacherFilter ? ` • ${state.jpTeacherFilter}` : ""} (${filtered.length})`;
+  // Compute unique ITS within filtered view so leadership sees both enrollments & unique students
+  const uniqFiltered = (() => {
+    const seen = new Set();
+    let noIts = 0;
+    for (const r of filtered) {
+      const c = String(r.its || "").replace(/\D+/g, "");
+      if (c) seen.add(c);
+      else noIts++;
+    }
+    return seen.size + noIts;
+  })();
+  const countTxt =
+    state.jpSourceFilter === "all" && uniqFiltered < filtered.length
+      ? `${filtered.length} enrollments · ${uniqFiltered} unique`
+      : `${filtered.length}`;
+  $("jpRangeLabel").textContent = `${mRangeStr} • ${srcLabel}${state.jpTeacherFilter ? ` • ${state.jpTeacherFilter}` : ""} (${countTxt})`;
 
   const totalPages = filtered.reduce((acc, r) => acc + r.total, 0);
   const activeStudents = filtered.filter((r) => r.total > 0).length;

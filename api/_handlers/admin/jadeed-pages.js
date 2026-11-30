@@ -186,8 +186,18 @@ export default async function handler(req, res) {
 
   const teachers = Array.from(teacherSet).sort((a, b) => a.localeCompare(b));
 
+  // Count unique individuals across all schools (unique non-empty ITS + rows without ITS)
+  const seenIts = new Set();
+  let noItsRows = 0;
+  for (const r of rows) {
+    const cleanIts = String(r.its || "").replace(/\D+/g, "");
+    if (cleanIts) seenIts.add(cleanIts);
+    else noItsRows++;
+  }
+  const uniqueStudents = seenIts.size + noItsRows;
+
   if (!req.query?.refresh) {
-    res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=120");
+    res.setHeader("Cache-Control", "public, s-maxage=10, stale-while-revalidate=30");
   } else {
     res.setHeader("Cache-Control", "no-store");
   }
@@ -199,6 +209,7 @@ export default async function handler(req, res) {
     sources: sourceSummaries,
     teachers,
     warnings,
+    unique_students: uniqueStudents,
     rows,
     fetched_at: new Date().toISOString(),
   });

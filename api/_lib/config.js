@@ -182,6 +182,19 @@ export function getSourceById(sourceId) {
   return sources.find((s) => s.id === sourceId) || null;
 }
 
+/**
+ * Returns all OTHER configured program Supabase sources (excluding primarySource)
+ * for cross-program ITS uniqueness checks when adding/editing students.
+ */
+export function getCrossProgramSources(primarySource) {
+  const all = getAllSources({ allowEmpty: true });
+  const primaryUrl = String(primarySource?.url || "").trim().replace(/\/+$/, "").toLowerCase();
+  return all.filter((s) => {
+    const u = String(s.url || "").trim().replace(/\/+$/, "").toLowerCase();
+    return u && u !== primaryUrl;
+  });
+}
+
 export function getEmailConfig() {
   const { merged: env, keySources } = getMergedEnvWithMeta();
   // Strip any stray invisible/zero-width chars or spaces from Gmail App Password

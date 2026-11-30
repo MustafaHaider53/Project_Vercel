@@ -146,7 +146,12 @@ async function initWakeLock() {
   }
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") initWakeLock();
+  if (document.visibilityState === "visible") {
+    initWakeLock();
+    if (state.user && !state.activeStudent) {
+      refreshStudentsList({ silent: true, minIntervalMs: 8000 });
+    }
+  }
 });
 
 // Recent students persistence
@@ -279,26 +284,87 @@ $("logoutBtn").addEventListener("click", async () => {
 });
 
 // ============================================================================
-// STUDENT PICKER (<5ms instant search)
+// STUDENT PICKER (<5ms phonetic/spelling-tolerant search + live sync)
 // ============================================================================
+function normSearch(str) {
+  return String(str || "")
+    .toLowerCase()
+    .replace(/oo/g, "u")
+    .replace(/ee/g, "i")
+    .replace(/aa/g, "a")
+    .replace(/([a-z])\1+/g, "$1")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+let lastStudentsRefreshAt = 0;
+let studentsRefreshPromise = null;
+
+async function refreshStudentsList({ silent = true, minIntervalMs = 0 } = {}) {
+  if (!state.user) return;
+  const now = Date.now();
+  if (minIntervalMs && now - lastStudentsRefreshAt < minIntervalMs) return;
+  if (studentsRefreshPromise) return studentsRefreshPromise;
+
+  const btn = $("refreshStudentsBtn");
+  if (!silent && btn) btn.disabled = true;
+
+  studentsRefreshPromise = api("/api/teacher/students")
+    .then((res) => {
+      if (Array.isArray(res.students)) {
+        state.students = res.students;
+        lastStudentsRefreshAt = Date.now();
+        if (state.activeStudent) {
+          const updatedActive = state.students.find((s) => s.id === state.activeStudent.id);
+          if (updatedActive) {
+            state.activeStudent = updatedActive;
+            renderActiveStudentMeta();
+            renderHomeworkEmailStatus();
+          }
+        }
+        renderStudentPicker($("studentSearch")?.value || "");
+        if (!silent) showToast(`Synced ${state.students.length} students ✓`);
+      }
+    })
+    .catch((err) => {
+      if (!silent) showToast(err.message, "err");
+    })
+    .finally(() => {
+      studentsRefreshPromise = null;
+      if (!silent && btn) btn.disabled = false;
+    });
+  return studentsRefreshPromise;
+}
+
+function upsertLocalStudent(st) {
+  const idx = state.students.findIndex((x) => x.id === st.id);
+  if (idx >= 0) state.students[idx] = { ...state.students[idx], ...st };
+  else state.students.push(st);
+  state.students.sort((a, b) => a.full_name.localeCompare(b.full_name));
+}
+
 function renderStudentPicker(query = "") {
-  const q = query.trim().toLowerCase();
-  const matches = q
-    ? state.students.filter(
-        (s) =>
-          s.full_name.toLowerCase().includes(q) ||
-          (s.class_name && s.class_name.toLowerCase().includes(q)) ||
-          (s.its && s.its.includes(q))
-      )
+  const rawQ = query.trim();
+  const tokens = rawQ ? normSearch(rawQ).split(/\s+/).filter(Boolean) : [];
+  const matches = tokens.length
+    ? state.students.filter((s) => {
+        const hay = normSearch(`${s.full_name} ${s.class_name || ""} ${s.its || ""}`);
+        return tokens.every((t) => hay.includes(t));
+      })
     : state.students;
 
-  $("studentCountNote").textContent = `${matches.length} of ${state.students.length} students`;
+  const limit = tokens.length ? 200 : 120;
+  const shown = matches.slice(0, limit);
+  $("studentCountNote").textContent =
+    shown.length < matches.length
+      ? `Showing ${shown.length} of ${matches.length} students — type name, class, or ITS to narrow`
+      : `${matches.length} of ${state.students.length} students`;
 
   // Recent chips
   const recents = getRecentIds()
     .map((id) => state.students.find((s) => s.id === id))
     .filter(Boolean);
-  if (recents.length && !q) {
+  if (recents.length && !rawQ) {
     $("recentStudentsWrap").classList.remove("hidden");
     $("recentStudentsChips").innerHTML = recents
       .map(
@@ -310,25 +376,28 @@ function renderStudentPicker(query = "") {
     $("recentStudentsWrap").classList.add("hidden");
   }
 
-  $("studentList").innerHTML = matches
-    .slice(0, 120)
-    .map(
-      (s) => `
-      <button type="button" class="student-row" data-pick-id="${esc(s.id)}">
-        <div style="min-width:0;">
-          <div style="font-weight:700;color:var(--ink);">${esc(s.full_name)}</div>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:3px;">
-            ${s.class_name ? `<span class="badge badge-class">${esc(s.class_name)}</span>` : ""}
-            ${s.its ? `<span class="badge badge-its">ITS ${esc(s.its)}</span>` : ""}
-          </div>
-        </div>
-        <span style="color:var(--emerald);font-weight:800;font-size:16px;">›</span>
-      </button>`
-    )
-    .join("");
+  $("studentList").innerHTML = shown.length
+    ? shown
+        .map(
+          (s) => `
+          <button type="button" class="student-row" data-pick-id="${esc(s.id)}">
+            <div style="min-width:0;">
+              <div style="font-weight:700;color:var(--ink);">${esc(s.full_name)}</div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:3px;">
+                ${s.class_name ? `<span class="badge badge-class">${esc(s.class_name)}</span>` : ""}
+                ${s.its ? `<span class="badge badge-its">ITS ${esc(s.its)}</span>` : ""}
+                ${!s.email ? `<span class="badge badge-unsent">No Email</span>` : ""}
+              </div>
+            </div>
+            <span style="color:var(--emerald);font-weight:800;font-size:16px;">›</span>
+          </button>`
+        )
+        .join("")
+    : `<div class="small muted" style="text-align:center;padding:18px 8px;">No student found for "${esc(rawQ)}". Tap <b>🔄</b> to refresh or <b>+ Add</b>.</div>`;
 }
 
 $("studentSearch").addEventListener("input", (e) => renderStudentPicker(e.target.value));
+$("refreshStudentsBtn").addEventListener("click", () => refreshStudentsList({ silent: false }));
 
 document.addEventListener("click", (e) => {
   const pickBtn = e.target.closest("[data-pick-id]");
@@ -341,6 +410,10 @@ document.addEventListener("click", (e) => {
     const target = document.querySelector(jumpBtn.dataset.jump);
     if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
   }
+  const editEmailBtn = e.target.closest("[data-open-edit-student]");
+  if (editEmailBtn && state.activeStudent) {
+    openEditStudentModal(editEmailBtn.dataset.openEditStudent || "email");
+  }
 });
 
 $("switchStudentBtn").addEventListener("click", () => {
@@ -348,49 +421,214 @@ $("switchStudentBtn").addEventListener("click", () => {
   $("studentSearch").value = "";
   renderStudentPicker("");
   showView("picker");
+  // Always sync latest students from DB so newly added students by other teachers show immediately!
+  refreshStudentsList({ silent: true });
 });
 
-// Add Student Modal
-$("openAddStudentBtn").addEventListener("click", () => $("addStudentModal").classList.add("open"));
+// Add Student Modal (with Same-Program & 4-Program ITS Restriction)
+let pendingConflictStudent = null;
+
+function resetAddStudentFeedback() {
+  pendingConflictStudent = null;
+  $("addStudentErr").classList.add("hidden");
+  $("addStudentOpenWrap").classList.add("hidden");
+  $("addStudentOverrideWrap").classList.add("hidden");
+  $("addStudentOverride").checked = false;
+}
+
+$("openAddStudentBtn").addEventListener("click", () => {
+  resetAddStudentFeedback();
+  $("addStudentModal").classList.add("open");
+  setTimeout(() => $("newStName").focus(), 60);
+});
 $("closeAddStudentBtn").addEventListener("click", () => $("addStudentModal").classList.remove("open"));
+$("newStIts").addEventListener("input", () => {
+  $("newStIts").value = $("newStIts").value.replace(/\D+/g, "").slice(0, 8);
+  resetAddStudentFeedback();
+});
+$("newStName").addEventListener("input", resetAddStudentFeedback);
+
+$("addStudentOpenExistingBtn").addEventListener("click", () => {
+  if (!pendingConflictStudent) return;
+  const st = pendingConflictStudent;
+  upsertLocalStudent(st);
+  renderStudentPicker($("studentSearch").value || "");
+  $("addStudentForm").reset();
+  resetAddStudentFeedback();
+  $("addStudentModal").classList.remove("open");
+  selectStudent(st);
+});
+
 $("addStudentForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const btn = $("addStudentSubmitBtn");
   const errBox = $("addStudentErr");
   errBox.classList.add("hidden");
+  $("addStudentOpenWrap").classList.add("hidden");
+
+  const itsClean = $("newStIts").value.replace(/\D+/g, "").trim();
+  if (itsClean.length !== 8) {
+    errBox.textContent = "Please enter a valid 8-digit ITS number.";
+    errBox.classList.remove("hidden");
+    return;
+  }
+
   btn.disabled = true;
+  btn.textContent = "Checking & Adding…";
   try {
     const res = await api("/api/teacher/students", {
       method: "POST",
       body: JSON.stringify({
         full_name: $("newStName").value.trim(),
         class_name: $("newStClass").value.trim(),
-        its: $("newStIts").value.trim(),
+        its: itsClean,
         email: $("newStEmail").value.trim(),
+        admin_override: Boolean($("addStudentOverride").checked),
       }),
     });
     const st = {
       id: res.student.id,
       full_name: res.student.full_name,
       class_name: res.student.class_name || $("newStClass").value.trim(),
-      its: res.student.its || $("newStIts").value.trim(),
-      email: res.student.email || $("newStEmail").value.trim(),
+      its: res.student.its || itsClean,
+      email: res.student.email || $("newStEmail").value.trim().toLowerCase(),
     };
-    if (!state.students.some((x) => x.id === st.id)) {
-      state.students.push(st);
-      state.students.sort((a, b) => a.full_name.localeCompare(b.full_name));
-    }
+    upsertLocalStudent(st);
+    lastStudentsRefreshAt = Date.now();
+    renderStudentPicker("");
     $("addStudentForm").reset();
+    resetAddStudentFeedback();
     $("addStudentModal").classList.remove("open");
-    showToast(`Added ${st.full_name}`);
+    showToast(`Added ${st.full_name} ✓`);
     selectStudent(st);
   } catch (err) {
     errBox.textContent = err.message;
     errBox.classList.remove("hidden");
+    if (err.data?.existing_student) {
+      pendingConflictStudent = err.data.existing_student;
+      upsertLocalStudent(err.data.existing_student);
+      renderStudentPicker($("studentSearch").value || "");
+      $("addStudentOpenExistingBtn").textContent = `Open ${err.data.existing_student.full_name} →`;
+      $("addStudentOpenWrap").classList.remove("hidden");
+    }
+    if (err.data?.can_override) {
+      $("addStudentOverrideWrap").classList.remove("hidden");
+    } else {
+      $("addStudentOverrideWrap").classList.add("hidden");
+      $("addStudentOverride").checked = false;
+    }
   } finally {
     btn.disabled = false;
+    btn.textContent = "Add Student";
   }
 });
+
+// Edit Student Info Modal (Add / Update Email, Class, ITS in-app!)
+function openEditStudentModal(focusField = "email") {
+  const st = state.activeStudent;
+  if (!st) return;
+  const isAdmin = state.user?.role === "admin";
+  $("editStStudentLabel").textContent = st.full_name;
+  $("editStEmail").value = st.email || "";
+  $("editStClass").value = st.class_name || "";
+  $("editStIts").value = st.its || "";
+
+  const hasValidIts = /^\d{8}$/.test(String(st.its || "").trim());
+  const lockIts = hasValidIts && !isAdmin;
+  $("editStIts").readOnly = lockIts;
+  $("editStIts").style.opacity = lockIts ? "0.7" : "1";
+  $("editStItsHint").textContent = lockIts
+    ? "🔒 ITS is locked once set (contact Admin to change)."
+    : "Enter 8-digit ITS if missing.";
+
+  $("editStudentErr").classList.add("hidden");
+  $("editStudentOverrideWrap").classList.add("hidden");
+  $("editStudentOverride").checked = false;
+  $("editStudentModal").classList.add("open");
+
+  setTimeout(() => {
+    if (focusField === "class") $("editStClass").focus();
+    else if (focusField === "its" && !lockIts) $("editStIts").focus();
+    else $("editStEmail").focus();
+  }, 60);
+}
+
+$("editStudentBtn").addEventListener("click", () => openEditStudentModal("email"));
+$("closeEditStudentBtn").addEventListener("click", () => $("editStudentModal").classList.remove("open"));
+$("editStIts").addEventListener("input", () => {
+  if (!$("editStIts").readOnly) {
+    $("editStIts").value = $("editStIts").value.replace(/\D+/g, "").slice(0, 8);
+  }
+});
+
+$("editStudentForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!state.activeStudent) return;
+  const btn = $("editStudentSubmitBtn");
+  const errBox = $("editStudentErr");
+  errBox.classList.add("hidden");
+
+  const payload = {
+    student_id: state.activeStudent.id,
+    email: $("editStEmail").value.trim(),
+    class_name: $("editStClass").value.trim(),
+    admin_override: Boolean($("editStudentOverride").checked),
+  };
+  if (!$("editStIts").readOnly) {
+    payload.its = $("editStIts").value.replace(/\D+/g, "").trim();
+  }
+
+  btn.disabled = true;
+  btn.textContent = "Saving…";
+  try {
+    const res = await api("/api/teacher/students", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+    const updated = { ...state.activeStudent, ...res.student };
+    state.activeStudent = updated;
+    upsertLocalStudent(updated);
+    renderActiveStudentMeta();
+    renderHomeworkEmailStatus();
+    $("editStudentModal").classList.remove("open");
+    showToast(updated.email ? `Saved · ${updated.email}` : "Student details updated ✓");
+  } catch (err) {
+    errBox.textContent = err.message;
+    errBox.classList.remove("hidden");
+    if (err.data?.can_override) {
+      $("editStudentOverrideWrap").classList.remove("hidden");
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "💾 Save Details";
+  }
+});
+
+function renderActiveStudentMeta() {
+  const student = state.activeStudent;
+  if (!student) return;
+  $("activeStudentName").textContent = student.full_name;
+  $("activeStudentMeta").innerHTML = [
+    student.class_name ? `<span class="badge badge-class">${esc(student.class_name)}</span>` : "",
+    student.its ? `<span class="badge badge-its">ITS ${esc(student.its)}</span>` : "",
+    student.email
+      ? `<button type="button" class="badge badge-jadeed badge-btn" data-open-edit-student="email" title="Tap to edit email">✉️ ${esc(student.email)}</button>`
+      : `<button type="button" class="badge badge-unsent badge-btn" data-open-edit-student="email">+ Add Parent Email</button>`,
+  ].join("");
+}
+
+function renderHomeworkEmailStatus() {
+  const data = state.dayData;
+  const st = state.activeStudent;
+  if (!st) return;
+  if (data?.email_sent_today) {
+    $("hwEmailStatus").innerHTML = `<span class="badge badge-sent">✓ Daily Email Sent Today</span>${st.email ? ` <span class="muted">(${esc(st.email)})</span>` : ""} <button type="button" class="inline-link-btn" data-open-edit-student="email">✏️ Change</button>`;
+  } else if (st.email) {
+    $("hwEmailStatus").innerHTML = `Recipient: <b>${esc(st.email)}</b> <button type="button" class="inline-link-btn" data-open-edit-student="email">✏️ Change</button>`;
+  } else {
+    $("hwEmailStatus").innerHTML = `<span class="badge badge-unsent">No email on file</span> <button type="button" class="inline-link-btn" data-open-edit-student="email">+ Add Parent Email</button>`;
+  }
+}
 
 // ============================================================================
 // ACTIVE STUDENT WORKSPACE
@@ -400,12 +638,7 @@ async function selectStudent(student) {
   state.activeTab = "tasmee";
   pushRecentId(student.id);
 
-  $("activeStudentName").textContent = student.full_name;
-  $("activeStudentMeta").innerHTML = [
-    student.class_name ? `<span class="badge badge-class">${esc(student.class_name)}</span>` : "",
-    student.its ? `<span class="badge badge-its">ITS ${esc(student.its)}</span>` : "",
-    student.email ? `<span class="badge badge-jadeed">✉️ Email Ready</span>` : `<span class="badge badge-unsent">No Email</span>`,
-  ].join("");
+  renderActiveStudentMeta();
 
   switchWorkspaceTab("tasmee");
   showView("student");
@@ -498,11 +731,7 @@ async function loadStudentDay() {
     $("hwMurajat").value = data.homework?.murajat || "";
     $("hwJuzulhali").value = data.homework?.juzulhali || "";
     $("hwJadeed").value = data.homework?.jadeed || "";
-    $("hwEmailStatus").innerHTML = data.email_sent_today
-      ? `<span class="badge badge-sent">✓ Daily Email Sent Today</span>`
-      : state.activeStudent.email
-      ? `Recipient: <b>${esc(state.activeStudent.email)}</b>`
-      : `<span class="badge badge-unsent">No email address on file for this student</span>`;
+    renderHomeworkEmailStatus();
     setSaveBadge("hwSaveBadge", (data.homework?.murajat || data.homework?.juzulhali || data.homework?.jadeed) ? "saved" : "idle", (data.homework?.murajat || data.homework?.juzulhali || data.homework?.jadeed) ? "✓ Saved" : "Ready");
   } catch (err) {
     showToast(err.message, "err");

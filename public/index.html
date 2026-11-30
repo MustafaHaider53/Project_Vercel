@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0E6B50" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230E6B50'/><text x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='18'>📖</text></svg>" />
-  <link rel="stylesheet" href="/styles.css?v=20261129a" />
+  <link rel="stylesheet" href="/styles.css?v=20261130" />
   <title>MSB Hifz — Project Vercel</title>
 </head>
 <body>
@@ -60,7 +60,10 @@
       <div class="card">
         <div class="card-header">
           <h2 class="card-title">👤 Select Student</h2>
-          <button id="openAddStudentBtn" class="btn btn-subtle btn-sm" type="button">+ Add</button>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button id="refreshStudentsBtn" class="btn btn-subtle btn-sm" type="button" title="Refresh student list" aria-label="Refresh student list">🔄</button>
+            <button id="openAddStudentBtn" class="btn btn-subtle btn-sm" type="button">+ Add</button>
+          </div>
         </div>
         <input id="studentSearch" class="input" type="search" placeholder="Search by name, class, or ITS…" autocomplete="off" />
         <div id="recentStudentsWrap" class="hidden" style="margin-top:9px;">
@@ -81,7 +84,10 @@
             <div id="activeStudentName" class="student-bar-name">—</div>
             <div id="activeStudentMeta" class="student-bar-meta"></div>
           </div>
-          <button id="switchStudentBtn" class="btn btn-outline btn-sm" type="button">⇄ Switch</button>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <button id="editStudentBtn" class="btn btn-subtle btn-sm" type="button" title="Edit parent email, class or ITS">✏️ Info</button>
+            <button id="switchStudentBtn" class="btn btn-outline btn-sm" type="button">⇄ Switch</button>
+          </div>
         </div>
 
         <!-- Clean 2-Tab Toggle -->
@@ -325,25 +331,66 @@
         </div>
         <div class="two-col">
           <div class="field">
-            <label for="newStClass">Class</label>
-            <input id="newStClass" class="input" type="text" placeholder="e.g. Class 3-A" />
+            <label for="newStIts">8-Digit ITS *</label>
+            <input id="newStIts" class="input" type="text" inputmode="numeric" maxlength="8" required placeholder="40193269" />
           </div>
           <div class="field">
-            <label for="newStIts">8-Digit ITS</label>
-            <input id="newStIts" class="input" type="text" inputmode="numeric" maxlength="8" placeholder="40193269" />
+            <label for="newStClass">Class</label>
+            <input id="newStClass" class="input" type="text" placeholder="e.g. Class 6-C" />
           </div>
         </div>
         <div class="field">
           <label for="newStEmail">Parent Email</label>
-          <input id="newStEmail" class="input" type="email" placeholder="parent@gmail.com" />
+          <input id="newStEmail" class="input" type="email" placeholder="parent@gmail.com (optional)" />
         </div>
         <div id="addStudentErr" class="alert-box alert-error hidden"></div>
+        <div id="addStudentOpenWrap" class="hidden" style="margin-bottom:8px;">
+          <button id="addStudentOpenExistingBtn" class="btn btn-outline btn-block btn-sm" type="button">Open Existing Student →</button>
+        </div>
+        <label id="addStudentOverrideWrap" class="hidden" style="display:flex;align-items:center;gap:8px;margin:6px 0 10px;font-size:12.5px;font-weight:700;color:var(--warn);">
+          <input id="addStudentOverride" type="checkbox" style="width:18px;height:18px;" />
+          🔓 Admin (Burooj) Override — Enroll Anyway
+        </label>
         <button id="addStudentSubmitBtn" class="btn btn-primary btn-block" type="submit">Add Student</button>
       </form>
     </div>
   </div>
 
-  <script type="module" src="/teacher.js?v=20261129a"></script>
+  <!-- Edit Student Info Modal (Add/Update Email, Class, ITS) -->
+  <div id="editStudentModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="card-header">
+        <h3 class="card-title">✏️ Student Details</h3>
+        <button id="closeEditStudentBtn" class="btn btn-subtle btn-sm" type="button">✕</button>
+      </div>
+      <div id="editStStudentLabel" style="font-weight:800;color:var(--ink);margin-bottom:10px;font-size:14px;"></div>
+      <form id="editStudentForm">
+        <div class="field">
+          <label for="editStEmail">Parent Email</label>
+          <input id="editStEmail" class="input" type="email" placeholder="parent@gmail.com" autocomplete="email" />
+        </div>
+        <div class="two-col">
+          <div class="field">
+            <label for="editStClass">Class</label>
+            <input id="editStClass" class="input" type="text" placeholder="e.g. Class 6-C" />
+          </div>
+          <div class="field">
+            <label for="editStIts">8-Digit ITS</label>
+            <input id="editStIts" class="input" type="text" inputmode="numeric" maxlength="8" placeholder="40193269" />
+          </div>
+        </div>
+        <div id="editStItsHint" class="small muted" style="margin:-4px 0 10px;"></div>
+        <div id="editStudentErr" class="alert-box alert-error hidden"></div>
+        <label id="editStudentOverrideWrap" class="hidden" style="display:flex;align-items:center;gap:8px;margin:6px 0 10px;font-size:12.5px;font-weight:700;color:var(--warn);">
+          <input id="editStudentOverride" type="checkbox" style="width:18px;height:18px;" />
+          🔓 Admin (Burooj) Override — Allow Cross-Program ITS
+        </label>
+        <button id="editStudentSubmitBtn" class="btn btn-primary btn-block" type="submit">💾 Save Details</button>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="/teacher.js?v=20261130"></script>
 </body>
 </html>
 
