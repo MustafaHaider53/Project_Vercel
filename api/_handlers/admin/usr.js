@@ -9,6 +9,8 @@ import {
   formatMurajatLabel,
   formatJuzulhaliLabel,
   isScheduledWorkingDay,
+  parseLockedTakhteetPlan,
+  evaluateJadeedVsTakhteet,
 } from "../../_lib/quran.js";
 
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -50,7 +52,11 @@ function collectMistakePills(counts) {
   return pills;
 }
 
-function buildMonthPayload(year, month, grouped, todayIso, student) {
+function sentinelDateForMonth(year, month) {
+  return `30${String(year).slice(-2)}-${pad2(month)}-01`;
+}
+
+function buildMonthPayload(year, month, grouped, todayIso, student, takhteetEval = null) {
   const lastDay = daysInMonth(year, month);
   const days = [];
 
@@ -111,6 +117,7 @@ function buildMonthPayload(year, month, grouped, todayIso, student) {
     const isAbsent = isWorkingDay && iso <= todayIso && !hasActivity;
     const isOffEmpty = !isWorkingDay && !hasActivity;
 
+    const planForDay = takhteetEval?.byDate?.[iso] || null;
     days.push({
       date: iso,
       day: pad2(d),
@@ -122,6 +129,7 @@ function buildMonthPayload(year, month, grouped, todayIso, student) {
       murajat: rec.murajat,
       juzulhali: rec.juzulhali,
       jadeed: rec.jadeed,
+      jadeed_plan: planForDay,
       no_jadeed: rec.no_jadeed,
       no_jadeed_reasons: rec.no_jadeed_reasons,
       has_hw: rec.has_hw,
@@ -135,6 +143,7 @@ function buildMonthPayload(year, month, grouped, todayIso, student) {
     month,
     label: `${MONTH_LONG[month - 1]} ${year}`,
     short_label: `${MONTH_SHORT[month - 1]} ${year}`,
+    takhteet: takhteetEval?.summary || null,
     kpis: {
       murajat_count: murajatCount,
       murajat_avg: murajatMarksCount > 0 ? Number((murajatMarksSum / murajatMarksCount).toFixed(1)) : null,
@@ -200,8 +209,10 @@ export default async function handler(req, res) {
   const toDate = `${newest.year}-${pad2(newest.month)}-${pad2(daysInMonth(newest.year, newest.month))}`;
   const dateFilter = `(activity_date.gte.${fromDate},activity_date.lte.${toDate})`;
 
+  const sentinelDates = targetList.map((m) => sentinelDateForMonth(m.year, m.month));
+
   try {
-    const [student, sessions, jadeedRows, jadeedDaily, hwRows] = await Promise.all([
+    const [student, sessions, jadeedRows, jadeedDaily, hwRows, lockRows, baselineJadeed] = await Promise.all([
       fetchStudentSafe(source, studentId),
       supabaseSelect(source, "listening_sessions", {
         select: "id,activity_date,mode,surah_id,page_number,teacher_name,created_at,surahs(id,number,name_en,name_ar),mistake_counts(*)",
@@ -224,6 +235,17 @@ export default async function handler(req, res) {
         select: "activity_date,murajat_text_raw,juzulhali_text_raw,jadeed_text_raw,murajat_text_clean,juzulhali_text_clean,jadeed_text_clean,teacher_name",
         student_id: `eq.${studentId}`,
         and: dateFilter,
+      }),
+      supabaseSelect(source, "takhteet_daily", {
+        select: "activity_date,murajat_text_raw,juzulhali_text_raw",
+        student_id: `eq.${studentId}`,
+        activity_date: `in.(${sentinelDates.join(",")})`,
+      }),
+      supabaseSelectSingle(source, "jadeed_entries", {
+        select: "id,activity_date,surah_id,page_number,ayah_number,created_at,surahs(id,number,name_en,name_ar)",
+        student_id: `eq.${studentId}`,
+        activity_date: `lt.${fromDate}`,
+        order: "activity_date.desc,created_at.desc",
       }),
     ]);
 
@@ -311,9 +333,25 @@ export default async function handler(req, res) {
       g.teachers = Array.from(g.teachers);
     }
 
+    const lockMap = new Map();
+    for (const lr of lockRows || []) {
+      if (lr.juzulhali_text_raw === "LOCKED_PLAN" && lr.murajat_text_raw) {
+        const parsedPlan = parseLockedTakhteetPlan(lr.murajat_text_raw);
+        if (parsedPlan) lockMap.set(lr.activity_date, parsedPlan);
+      }
+    }
+    const allJadeedChron = baselineJadeed ? [baselineJadeed, ...jadeedRows] : jadeedRows;
+
     const monthsMap = {};
     for (const { year, month } of targetList) {
-      const payload = buildMonthPayload(year, month, grouped, today.iso, student);
+      const sent = sentinelDateForMonth(year, month);
+      const plan = lockMap.get(sent) || null;
+      const monthEndIso = `${year}-${pad2(month)}-${pad2(daysInMonth(year, month))}`;
+      const asOf = monthEndIso < today.iso ? monthEndIso : today.iso;
+      const takhteetEval = plan
+        ? evaluateJadeedVsTakhteet({ plan, jadeedEntries: allJadeedChron, asOfDate: asOf })
+        : null;
+      const payload = buildMonthPayload(year, month, grouped, today.iso, student, takhteetEval);
       monthsMap[payload.key] = payload;
     }
 

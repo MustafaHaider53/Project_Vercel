@@ -1,6 +1,10 @@
 import { getAllSources } from "../../_lib/config.js";
 import { supabaseSelectAll, nowPKT } from "../../_lib/supabase.js";
-import { computeSegmentDeltaJadeedPages } from "../../_lib/quran.js";
+import {
+  computeSegmentDeltaJadeedPages,
+  parseLockedTakhteetPlan,
+  evaluateJadeedVsTakhteet,
+} from "../../_lib/quran.js";
 
 const IGNORED_NAMES = new Set(["test_student"]);
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -76,10 +80,11 @@ export default async function handler(req, res) {
   const fromDate = `${baselineStart.year}-${pad2(baselineStart.month)}-01`;
   const toDate = `${newest.year}-${pad2(newest.month)}-${pad2(daysInMonth(newest.year, newest.month))}`;
   const dateFilter = `(activity_date.gte.${fromDate},activity_date.lte.${toDate})`;
+  const currSentinel = `30${String(newest.year).slice(-2)}-${pad2(newest.month)}-01`;
 
   const settled = await Promise.allSettled(
     sources.map(async (src) => {
-      const [students, jadeedRows] = await Promise.all([
+      const [students, jadeedRows, lockedPlans] = await Promise.all([
         fetchStudentsSafe(src),
         supabaseSelectAll(
           src,
@@ -91,8 +96,18 @@ export default async function handler(req, res) {
           },
           { maxRows: 50000, timeoutMs: 20000 }
         ),
+        supabaseSelectAll(
+          src,
+          "takhteet_daily",
+          {
+            select: "student_id,murajat_text_raw,juzulhali_text_raw",
+            activity_date: `eq.${currSentinel}`,
+            juzulhali_text_raw: "eq.LOCKED_PLAN",
+          },
+          { maxRows: 5000, timeoutMs: 15000 }
+        ).catch(() => []),
       ]);
-      return { src, students, jadeedRows };
+      return { src, students, jadeedRows, lockedPlans };
     })
   );
 
@@ -111,7 +126,13 @@ export default async function handler(req, res) {
       return;
     }
 
-    const { students, jadeedRows } = outcome.value;
+    const { students, jadeedRows, lockedPlans } = outcome.value;
+    const planByStudent = new Map();
+    for (const lp of lockedPlans || []) {
+      if (!lp.student_id || !lp.murajat_text_raw) continue;
+      const parsed = parseLockedTakhteetPlan(lp.murajat_text_raw);
+      if (parsed) planByStudent.set(lp.student_id, parsed);
+    }
     const byStudent = new Map();
     for (const j of jadeedRows) {
       if (!j.student_id) continue;
@@ -152,6 +173,25 @@ export default async function handler(req, res) {
         }
       }
 
+      // Compare actual Jadeed vs current month's locked Takhteet (if present)
+      const stPlan = planByStudent.get(st.id) || null;
+      let takhteetInfo = null;
+      if (stPlan) {
+        const evalRes = evaluateJadeedVsTakhteet({
+          plan: stPlan,
+          jadeedEntries: entries,
+          asOfDate: today.iso,
+        });
+        if (evalRes.summary) {
+          const pt = evalRes.summary.planned_target;
+          takhteetInfo = {
+            status: evalRes.summary.status,
+            delta_days: evalRes.summary.delta_days,
+            planned_label: pt ? `${pt.surah} P:${pt.page || "-"} A:${pt.to_ayah}` : "",
+          };
+        }
+      }
+
       rows.push({
         id: st.id,
         full_name: String(st.full_name || "").trim(),
@@ -166,6 +206,7 @@ export default async function handler(req, res) {
         curr: byMonth[currMonthKey] || 0,
         latest_teacher: latestEntry?.teacher_name ? String(latestEntry.teacher_name).trim() : "",
         teachers: Array.from(studentTeachers),
+        takhteet: takhteetInfo,
         latest: latestEntry
           ? {
               date: latestEntry.activity_date,

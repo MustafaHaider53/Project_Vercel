@@ -424,3 +424,293 @@ export function isScheduledWorkingDay(isoDate, student = null) {
   return sched.has(dayName);
 }
 
+// ============================================================================
+// JADEED VS PLANNED TAKHTEET COMPARATOR (Supports Legacy Streamlit, v2 & v3)
+// ============================================================================
+let _surahNameLookup = null;
+function normSurahLookupKey(name) {
+  return String(name || "")
+    .toLowerCase()
+    .replace(/['’`\-_\s]+/g, "")
+    .replace(/aa/g, "a")
+    .replace(/ee/g, "i")
+    .replace(/oo/g, "u");
+}
+
+function resolveSurahNumberByName(name) {
+  if (!name) return null;
+  if (!_surahNameLookup) {
+    _surahNameLookup = new Map();
+    const meta = getQuranMetadata();
+    for (const [numStr, info] of Object.entries(meta)) {
+      const n = Number(numStr);
+      _surahNameLookup.set(normSurahLookupKey(info.name_en), n);
+      _surahNameLookup.set(String(info.name_en || "").toLowerCase().trim(), n);
+    }
+  }
+  const rawLower = String(name).toLowerCase().trim();
+  if (_surahNameLookup.has(rawLower)) return _surahNameLookup.get(rawLower);
+  const norm = normSurahLookupKey(name);
+  if (_surahNameLookup.has(norm)) return _surahNameLookup.get(norm);
+  // Prefix fallback (e.g. "Al-Jumu'ah" vs "Al-Jumu'a")
+  for (const [k, num] of _surahNameLookup.entries()) {
+    if (k.length >= 4 && norm.length >= 4 && (k.startsWith(norm) || norm.startsWith(k))) {
+      return num;
+    }
+  }
+  return null;
+}
+
+/**
+ * Parses a locked monthly Takhteet row (takhteet_daily.murajat_text_raw) across
+ * legacy Streamlit JSON arrays, v2 Jadeed objects, and v3 3-track objects.
+ * Returns { direction, days } or null if no Jadeed plan exists.
+ */
+export function parseLockedTakhteetPlan(rawText) {
+  if (!rawText || typeof rawText !== "string") return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return null;
+  }
+  if (!parsed) return null;
+
+  // v3 explicit Jadeed-disabled plan
+  if (!Array.isArray(parsed) && parsed.tracks && parsed.tracks.jadeed === false) {
+    return null;
+  }
+
+  const rawRows = Array.isArray(parsed) ? parsed : parsed.days || parsed.rows || [];
+  if (!Array.isArray(rawRows) || rawRows.length === 0) return null;
+
+  const meta = getQuranMetadata();
+  const days = [];
+  for (const r of rawRows) {
+    const date = String(r.date || r.Date || "").trim();
+    if (!date) continue;
+    const include = Boolean(r.include ?? r["Include?"] ?? true);
+    const rawSurahName = String(r.surah_name || r.Surah || "").trim();
+    const sNum = Number(r.surah_number) || resolveSurahNumberByName(rawSurahName) || null;
+    const fromAyah = Number(r.from_ayah ?? r["From Ayah"]) || 0;
+    const toAyah = Number(r.to_ayah ?? r["To Ayah"]) || 0;
+    const rawPage = Number(r.page || r.Page) || null;
+    const resolvedPage = sNum && toAyah > 0 ? resolveMushafPage(sNum, toAyah, rawPage) : rawPage;
+    const surahName = rawSurahName || (sNum ? meta[String(sNum)]?.name_en || `Surah ${sNum}` : "");
+
+    days.push({
+      date,
+      day: String(r.day || r.Day || "").trim(),
+      include,
+      surah_number: sNum,
+      surah_name: surahName,
+      page: resolvedPage,
+      from_ayah: fromAyah,
+      to_ayah: toAyah,
+    });
+  }
+
+  const validWorkDays = days.filter((d) => d.include && d.surah_number && d.to_ayah > 0);
+  if (validWorkDays.length === 0) return null;
+
+  // Determine plan direction (explicit setting -> observed Surah transitions -> Surah >= 58 reverse default)
+  let direction = !Array.isArray(parsed) ? parsed.settings?.jadeed?.direction || parsed.direction || "" : "";
+  if (direction !== "forward" && direction !== "reverse") {
+    let rev = 0;
+    let fwd = 0;
+    for (let i = 1; i < validWorkDays.length; i++) {
+      const prevS = validWorkDays[i - 1].surah_number;
+      const curS = validWorkDays[i].surah_number;
+      if (curS < prevS) rev++;
+      else if (curS > prevS) fwd++;
+    }
+    if (rev > fwd) direction = "reverse";
+    else if (fwd > rev) direction = "forward";
+    else direction = validWorkDays[0].surah_number >= 58 ? "reverse" : "forward";
+  }
+
+  return { direction, days };
+}
+
+/**
+ * Compares Actual Jadeed entries against a student's locked Monthly Takhteet plan.
+ * Accurately handles reverse (Juz 28-30: 114->1) and forward (Juz 1-27: 2->57)
+ * Surah orderings — even when Mushaf page numbers jump backward on Surah change!
+ *
+ * @param {Object} params
+ * @param {{ direction: string, days: Array }} params.plan - Parsed plan from parseLockedTakhteetPlan
+ * @param {Array} params.jadeedEntries - Chronological Jadeed entries (including pre-month baseline!)
+ * @param {string} params.asOfDate - ISO date (YYYY-MM-DD): today for current month, month-end for past months
+ * @param {number} [params.toleranceAyahs=2] - Gentle +- ayah window treated as On Target
+ */
+export function evaluateJadeedVsTakhteet({ plan, jadeedEntries = [], asOfDate, toleranceAyahs = 2 }) {
+  if (!plan || !Array.isArray(plan.days) || plan.days.length === 0) {
+    return { summary: null, byDate: {} };
+  }
+
+  const direction = plan.direction === "forward" ? "forward" : "reverse";
+  const workDays = plan.days
+    .filter((d) => d.include && d.surah_number && d.to_ayah > 0)
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  if (workDays.length === 0) return { summary: null, byDate: {} };
+
+  // Build plan's ordered unique Surah sequence (handles custom Juz jumps cleanly)
+  const surahOrderMap = new Map();
+  for (const wd of workDays) {
+    if (!surahOrderMap.has(wd.surah_number)) {
+      surahOrderMap.set(wd.surah_number, surahOrderMap.size);
+    }
+  }
+
+  const comparePos = (actual, target) => {
+    if (actual.surah === target.surah) {
+      return actual.ayah - target.ayah;
+    }
+    const aIdx = surahOrderMap.get(actual.surah);
+    const bIdx = surahOrderMap.get(target.surah);
+    if (aIdx !== undefined && bIdx !== undefined) {
+      return (aIdx - bIdx) * 1000;
+    }
+    return direction === "reverse"
+      ? (target.surah - actual.surah) * 1000
+      : (actual.surah - target.surah) * 1000;
+  };
+
+  // Normalize & sort actual Jadeed entries chronologically
+  const meta = getQuranMetadata();
+  const sortedActuals = [...(jadeedEntries || [])]
+    .map((e) => {
+      const so = Array.isArray(e.surahs) ? e.surahs[0] : e.surahs;
+      const sNum = Number(so?.number || e.surah_number || e.surah_id) || 0;
+      const ay = Number(e.ayah_number ?? e.ayah) || 0;
+      const pg = resolveMushafPage(sNum, ay, e.page_number ?? e.page);
+      const sName = so?.name_en || e.surah_name || e.surah || meta[String(sNum)]?.name_en || `Surah ${sNum}`;
+      return {
+        date: String(e.activity_date || e.date || ""),
+        created_at: String(e.created_at || ""),
+        surah: sNum,
+        surah_name: sName,
+        ayah: ay,
+        page: pg,
+      };
+    })
+    .filter((e) => e.date && e.surah >= 1 && e.surah <= 114 && e.ayah >= 1)
+    .sort((a, b) => (a.date !== b.date ? a.date.localeCompare(b.date) : a.created_at.localeCompare(b.created_at)));
+
+  const latestActualUpTo = (iso) => {
+    let best = null;
+    for (const e of sortedActuals) {
+      if (e.date <= iso) best = e;
+      else break;
+    }
+    return best;
+  };
+
+  const gradeAgainstIdx = (actualPos, expectedIdx) => {
+    const target = workDays[expectedIdx];
+    if (!actualPos) {
+      return { status: "behind", delta_days: -(expectedIdx + 1) };
+    }
+    const cmpToday = comparePos(actualPos, { surah: target.surah_number, ayah: target.to_ayah });
+
+    // Highest planned working day reached (within gentle toleranceAyahs)
+    let reachedIdx = -1;
+    for (let j = 0; j < workDays.length; j++) {
+      const d = workDays[j];
+      if (comparePos(actualPos, { surah: d.surah_number, ayah: d.to_ayah }) >= -toleranceAyahs) {
+        reachedIdx = j;
+      }
+    }
+
+    if (reachedIdx > expectedIdx) {
+      return { status: "ahead", delta_days: reachedIdx - expectedIdx };
+    }
+    if (cmpToday > toleranceAyahs) {
+      return { status: "ahead", delta_days: 1 };
+    }
+    if (cmpToday >= -toleranceAyahs) {
+      return { status: "on_target", delta_days: 0 };
+    }
+    const behindDays = reachedIdx >= 0 ? reachedIdx - expectedIdx : -(expectedIdx + 1);
+    return { status: "behind", delta_days: Math.min(-1, behindDays) };
+  };
+
+  // Per-day map for Student USR table
+  const byDate = {};
+  workDays.forEach((wd, idx) => {
+    const base = {
+      surah: wd.surah_name,
+      surah_number: wd.surah_number,
+      page: wd.page,
+      from_ayah: wd.from_ayah,
+      to_ayah: wd.to_ayah,
+    };
+    if (wd.date > asOfDate) {
+      byDate[wd.date] = { ...base, status: "upcoming", delta_days: 0 };
+    } else {
+      const cumAct = latestActualUpTo(wd.date);
+      const res = gradeAgainstIdx(cumAct, idx);
+      byDate[wd.date] = { ...base, status: res.status, delta_days: res.delta_days };
+    }
+  });
+
+  // Overall month-level summary as of asOfDate
+  let asOfIdx = -1;
+  for (let i = 0; i < workDays.length; i++) {
+    if (workDays[i].date <= asOfDate) asOfIdx = i;
+  }
+
+  if (asOfIdx < 0) {
+    const first = workDays[0];
+    return {
+      summary: {
+        has_plan: true,
+        status: "upcoming",
+        delta_days: 0,
+        planned_days_so_far: 0,
+        total_planned_days: workDays.length,
+        planned_target: {
+          date: first.date,
+          surah: first.surah_name,
+          page: first.page,
+          from_ayah: first.from_ayah,
+          to_ayah: first.to_ayah,
+        },
+        actual_latest: null,
+      },
+      byDate,
+    };
+  }
+
+  const plannedNow = workDays[asOfIdx];
+  const latestAct = latestActualUpTo(asOfDate);
+  const overall = gradeAgainstIdx(latestAct, asOfIdx);
+
+  return {
+    summary: {
+      has_plan: true,
+      status: overall.status,
+      delta_days: overall.delta_days,
+      planned_days_so_far: asOfIdx + 1,
+      total_planned_days: workDays.length,
+      planned_target: {
+        date: plannedNow.date,
+        surah: plannedNow.surah_name,
+        page: plannedNow.page,
+        from_ayah: plannedNow.from_ayah,
+        to_ayah: plannedNow.to_ayah,
+      },
+      actual_latest: latestAct
+        ? {
+            date: latestAct.date,
+            surah: latestAct.surah_name,
+            page: latestAct.page,
+            ayah: latestAct.ayah,
+          }
+        : null,
+    },
+    byDate,
+  };
+}
+

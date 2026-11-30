@@ -21,6 +21,7 @@ const state = {
   jpCache: new Map(),
   jpSourceFilter: "all",
   jpTeacherFilter: "",
+  jpTakhteetFilter: "all",
   jpSort: "total",
   jpLimit: 100,
   jpFiltered: [],
@@ -41,6 +42,38 @@ function esc(s) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function takhteetStatusMeta(tk) {
+  if (!tk || !tk.status) return null;
+  const d = Number(tk.delta_days) || 0;
+  if (tk.status === "ahead") {
+    return {
+      cls: "tk-ahead",
+      jdCls: "jd-ahead",
+      short: `🚀 +${Math.max(1, d)}d`,
+      label: `🚀 Ahead (+${Math.max(1, d)}d)`,
+    };
+  }
+  if (tk.status === "on_target") {
+    return { cls: "tk-on", jdCls: "jd-on", short: "✅ On Target", label: "✅ On Target" };
+  }
+  if (tk.status === "behind") {
+    return {
+      cls: "tk-behind",
+      jdCls: "jd-behind",
+      short: `🔴 ${Math.min(-1, d)}d`,
+      label: `🔴 Behind (${Math.min(-1, d)}d)`,
+    };
+  }
+  return { cls: "tk-upcoming", jdCls: "", short: "🗓️ Planned", label: "🗓️ Upcoming" };
+}
+
+function takhteetBadgeHtml(tk, { compact = false } = {}) {
+  const m = takhteetStatusMeta(tk);
+  if (!m) return "";
+  const title = tk.planned_label ? ` title="Planned: ${esc(tk.planned_label)}"` : "";
+  return `<span class="tk-badge ${m.cls}"${title}>${esc(compact ? m.short : m.label)}</span>`;
 }
 
 let toastTimer = null;
@@ -200,7 +233,7 @@ function renderJadeedPages(payload) {
       .trim();
   const tokens = q ? normSearch(q).split(/\s+/).filter(Boolean) : [];
 
-  let filtered = (payload.rows || []).filter((r) => {
+  let baseFiltered = (payload.rows || []).filter((r) => {
     if (state.jpSourceFilter !== "all" && r.source_id !== state.jpSourceFilter) return false;
     if (state.jpTeacherFilter && !(r.teachers || []).includes(state.jpTeacherFilter) && r.latest_teacher !== state.jpTeacherFilter) return false;
     if (tokens.length) {
@@ -208,6 +241,44 @@ function renderJadeedPages(payload) {
       if (!tokens.every((t) => hay.includes(t))) return false;
     }
     return true;
+  });
+
+  // Render Macro Takhteet Pace Filter Chips whenever any student in view has a locked plan
+  const tkCounts = { behind: 0, on_target: 0, ahead: 0, has_plan: 0 };
+  for (const r of baseFiltered) {
+    if (r.takhteet) {
+      tkCounts.has_plan++;
+      if (r.takhteet.status === "behind") tkCounts.behind++;
+      else if (r.takhteet.status === "on_target") tkCounts.on_target++;
+      else if (r.takhteet.status === "ahead") tkCounts.ahead++;
+    }
+  }
+  const tkBar = $("jpTakhteetFilterBar");
+  if (tkCounts.has_plan > 0) {
+    const chips = [
+      { id: "all", cls: "", label: `All (${baseFiltered.length})` },
+      { id: "behind", cls: "chip-behind", label: `🔴 Behind (${tkCounts.behind})` },
+      { id: "on_target", cls: "chip-on", label: `✅ On Target (${tkCounts.on_target})` },
+      { id: "ahead", cls: "chip-ahead", label: `🚀 Ahead (${tkCounts.ahead})` },
+      { id: "has_plan", cls: "", label: `🎯 Has Plan (${tkCounts.has_plan})` },
+    ];
+    tkBar.innerHTML =
+      `<span style="font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;">Takhteet:</span>` +
+      chips
+        .map(
+          (c) =>
+            `<button type="button" class="tk-chip ${c.cls}${state.jpTakhteetFilter === c.id ? " active" : ""}" data-tk-filter="${c.id}">${esc(c.label)}</button>`
+        )
+        .join("");
+  } else {
+    state.jpTakhteetFilter = "all";
+    tkBar.innerHTML = "";
+  }
+
+  let filtered = baseFiltered.filter((r) => {
+    if (state.jpTakhteetFilter === "all") return true;
+    if (state.jpTakhteetFilter === "has_plan") return Boolean(r.takhteet);
+    return r.takhteet?.status === state.jpTakhteetFilter;
   });
 
   if (state.jpSort === "total") {
@@ -305,6 +376,7 @@ function renderJadeedPages(payload) {
             ${r.class_name ? `<span class="class-tag">${esc(r.class_name)}</span>` : ""}
             ${r.latest_teacher ? `<span class="teacher-tag">👤 ${esc(r.latest_teacher.split(" ")[0])}</span>` : ""}
             <span class="jp-jadeed-tag${hasLatest ? "" : " none"}">${esc(latestTxt)}</span>
+            ${takhteetBadgeHtml(r.takhteet)}
           </div>
         </td>
         ${mCells}
@@ -631,8 +703,13 @@ function renderCompactCellMurOrJh(items) {
 }
 
 function renderCompactCellJadeed(day) {
+  const plan = day.jadeed_plan;
+  const planHeader = plan
+    ? `<div class="jd-plan-ref"><span>🎯 ${esc(plan.surah)} A:${esc(plan.from_ayah)}–${esc(plan.to_ayah)}</span>${takhteetBadgeHtml(plan, { compact: true })}</div>`
+    : "";
+
   if (day.jadeed.length) {
-    return `<div class="entry-stack">${day.jadeed
+    const entries = day.jadeed
       .map((jd) => {
         const pa = `<span class="pg-tag">P:${esc(jd.page)} A:${esc(jd.ayah)}</span>`;
         const flg = (jd.flags || []).map((f) => `<span class="flag-tag">${esc(f)}</span>`).join("");
@@ -641,13 +718,14 @@ function renderCompactCellJadeed(day) {
           <div class="entry-meta">${pa}${flg}</div>
         </div>`;
       })
-      .join("")}</div>`;
+      .join("");
+    return `${planHeader}<div class="entry-stack">${entries}</div>`;
   }
   if (day.no_jadeed) {
     const rs = (day.no_jadeed_reasons || []).map((r) => `<span class="flag-tag">${esc(r)}</span>`).join(" ");
-    return `<div class="no-jadeed-box">No Jadeed${rs ? `<div style="margin-top:2px;">${rs}</div>` : ""}</div>`;
+    return `${planHeader}<div class="no-jadeed-box">No Jadeed${rs ? `<div style="margin-top:2px;">${rs}</div>` : ""}</div>`;
   }
-  return `<span class="dash">—</span>`;
+  return planHeader ? `${planHeader}<span class="dash">—</span>` : `<span class="dash">—</span>`;
 }
 
 function buildCompactTable(visibleDays) {
@@ -662,13 +740,21 @@ function buildCompactTable(visibleDays) {
         ${tShort}
       </td>`;
 
-      if (day.is_absent) return `<tr${rowCls}>${dateCell}<td colspan="3" class="absent-cell">Absent / غائب</td></tr>`;
+      const plan = day.jadeed_plan;
+      const planMeta = takhteetStatusMeta(plan);
+      if (day.is_absent) {
+        const missTxt = plan
+          ? ` <span style="font-weight:700;color:#991b1b;">· 🎯 ${esc(plan.surah)} A:${esc(plan.from_ayah)}–${esc(plan.to_ayah)}</span> ${takhteetBadgeHtml(plan, { compact: true })}`
+          : "";
+        return `<tr${rowCls}>${dateCell}<td colspan="3" class="absent-cell">Absent / غائب${missTxt}</td></tr>`;
+      }
       if (day.is_off_empty) return `<tr${rowCls}>${dateCell}<td colspan="3" class="weekend-cell">${day.weekday === "Sun" ? "Sunday" : day.weekday} — Off</td></tr>`;
+      const jdTdCls = `col-jd${planMeta?.jdCls ? ` ${planMeta.jdCls}` : ""}`;
       return `<tr${rowCls}>
         ${dateCell}
         <td class="col-mur">${renderCompactCellMurOrJh(day.murajat)}</td>
         <td class="col-jh">${renderCompactCellMurOrJh(day.juzulhali)}</td>
-        <td class="col-jd">${renderCompactCellJadeed(day)}</td>
+        <td class="${jdTdCls}">${renderCompactCellJadeed(day)}</td>
       </tr>`;
     })
     .join("");
@@ -689,7 +775,8 @@ function buildCompactTable(visibleDays) {
   </div>`;
 }
 
-function buildFull10ColTable(visibleDays) {
+function buildFull10ColTable(visibleDays, hasPlan = false) {
+  const totalDataCols = hasPlan ? 10 : 9;
   const rowsHtml = [];
   for (const day of visibleDays) {
     const isSun = day.weekday === "Sun";
@@ -701,12 +788,28 @@ function buildFull10ColTable(visibleDays) {
       ${tShort}
     </td>`;
 
+    const plan = day.jadeed_plan;
+    const planMeta = takhteetStatusMeta(plan);
+    const renderPlanCell = (rs) => {
+      if (!hasPlan) return "";
+      if (!plan) return `<td class="col-tk"${rs > 1 ? ` rowspan="${rs}"` : ""} style="text-align:center;"><span class="dash">—</span></td>`;
+      return `<td class="col-tk ${planMeta?.cls || ""}"${rs > 1 ? ` rowspan="${rs}"` : ""}>
+        <div style="font-weight:700;">${esc(plan.surah)}</div>
+        <div style="font-size:10.5px;opacity:0.9;">P:${esc(plan.page || "-")} · A:${esc(plan.from_ayah)}–${esc(plan.to_ayah)}</div>
+        <div style="margin-top:2px;">${takhteetBadgeHtml(plan, { compact: true })}</div>
+      </td>`;
+    };
+
     if (day.is_absent) {
-      rowsHtml.push(`<tr${rowCls}>${dateTd(1)}<td colspan="9" class="absent-cell">Absent / غائب</td></tr>`);
+      if (hasPlan) {
+        rowsHtml.push(`<tr${rowCls}>${dateTd(1)}<td colspan="9" class="absent-cell">Absent / غائب</td>${renderPlanCell(1)}</tr>`);
+      } else {
+        rowsHtml.push(`<tr${rowCls}>${dateTd(1)}<td colspan="${totalDataCols}" class="absent-cell">Absent / غائب</td></tr>`);
+      }
       continue;
     }
     if (day.is_off_empty) {
-      rowsHtml.push(`<tr${rowCls}>${dateTd(1)}<td colspan="9" class="weekend-cell">${day.weekday === "Sun" ? "Sunday" : day.weekday} — Off</td></tr>`);
+      rowsHtml.push(`<tr${rowCls}>${dateTd(1)}<td colspan="${totalDataCols}" class="weekend-cell">${day.weekday === "Sun" ? "Sunday" : day.weekday} — Off</td></tr>`);
       continue;
     }
 
@@ -757,6 +860,8 @@ function buildFull10ColTable(visibleDays) {
         c.push(`<td class="col-jd"></td><td></td><td></td>`);
       }
 
+      if (i === 0 && hasPlan) c.push(renderPlanCell(n));
+
       rowsHtml.push(`<tr${trCls}>${c.join("")}</tr>`);
     }
   }
@@ -769,6 +874,7 @@ function buildFull10ColTable(visibleDays) {
           <th colspan="3" class="th-mur">Murajat</th>
           <th colspan="3" class="th-jh">Juz'ul Hali</th>
           <th colspan="3" class="th-jd">Jadeed</th>
+          ${hasPlan ? `<th rowspan="2" class="th-tk">🎯 Takhteet Plan</th>` : ""}
         </tr>
         <tr>
           <th class="th-sub col-mur">Sipara / Surah</th><th class="th-sub">Pg</th><th class="th-sub">Marks</th>
@@ -781,6 +887,36 @@ function buildFull10ColTable(visibleDays) {
   </div>`;
 }
 
+function renderUsrTakhteetBanner(mData) {
+  const el = $("usrTakhteetBanner");
+  const tk = mData.takhteet;
+  if (!tk || !tk.has_plan) {
+    el.innerHTML = "";
+    return;
+  }
+  const meta = takhteetStatusMeta(tk);
+  const pt = tk.planned_target;
+  const act = tk.actual_latest;
+  const plannedStr = pt
+    ? `<b>${esc(pt.surah)}</b> · P:${esc(pt.page || "-")} · A:${esc(pt.from_ayah)}–${esc(pt.to_ayah)} <span style="opacity:0.75;">(${esc(pt.date)})</span>`
+    : "—";
+  const actualStr = act
+    ? `<b>${esc(act.surah)}</b> · P:${esc(act.page || "-")} · A:${esc(act.ayah)} <span style="opacity:0.75;">(${esc(act.date)})</span>`
+    : `<span style="color:#991b1b;font-weight:700;">No Jadeed logged yet</span>`;
+
+  el.innerHTML = `
+    <div class="tk-pace-banner ${meta.cls}">
+      <div style="min-width:0;flex:1;">
+        <div class="tk-pace-title">🎯 Jadeed Takhteet Pace · ${esc(mData.label)} (${tk.planned_days_so_far}/${tk.total_planned_days} plan days)</div>
+        <div class="tk-pace-meta">
+          Planned Target: ${plannedStr}<br />
+          Actual Latest: ${actualStr}
+        </div>
+      </div>
+      <span class="tk-pace-pill ${meta.cls}">${esc(meta.label)}</span>
+    </div>`;
+}
+
 function renderCurrentMonth() {
   const st = state.selectedStudent;
   if (!st) return;
@@ -791,6 +927,7 @@ function renderCurrentMonth() {
 
   $("stMonthLabel").textContent = `• ${mData.label}`;
   renderMonthControls(entry);
+  renderUsrTakhteetBanner(mData);
 
   $("kpiGrid").innerHTML = `
     <div class="kpi-box">
@@ -799,8 +936,9 @@ function renderCurrentMonth() {
       <div class="kpi-sub">entries</div>
     </div>`;
 
+  const hasPlan = Boolean(mData.takhteet?.has_plan);
   const visibleDays = (mData.days || []).filter((d) => !d.is_future);
-  const tableHtml = state.viewMode === "full" ? buildFull10ColTable(visibleDays) : buildCompactTable(visibleDays);
+  const tableHtml = state.viewMode === "full" ? buildFull10ColTable(visibleDays, hasPlan) : buildCompactTable(visibleDays);
   const attStr =
     mData.kpis.attendance_pct !== null
       ? `Attendance (Mon–Sat): ${mData.kpis.active_days}/${mData.kpis.working_days} (${mData.kpis.attendance_pct}%)`
@@ -1003,6 +1141,15 @@ $("jpSortPills").querySelectorAll(".m-pill").forEach((btn) => {
     const p = state.jpCache.get(state.jpMonthsCount);
     if (p) renderJadeedPages(p);
   });
+});
+
+$("jpTakhteetFilterBar").addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-tk-filter]");
+  if (!chip) return;
+  state.jpTakhteetFilter = chip.dataset.tkFilter;
+  state.jpLimit = 100;
+  const p = state.jpCache.get(state.jpMonthsCount);
+  if (p) renderJadeedPages(p);
 });
 
 // Single delegated click handler for Jadeed Pages rows & Load More buttons (replaces 635 individual listeners!)

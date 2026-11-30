@@ -729,6 +729,103 @@
       .jp-tot-badge { min-width: 38px; font-size: 13px; padding: 3px 8px; }
     }
 
+    /* Takhteet vs Actual Jadeed Comparison Badges, Filter & USR Cells */
+    .tk-filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border);
+    }
+    .tk-filter-bar:empty { display: none; }
+    .tk-chip {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      white-space: nowrap;
+    }
+    .tk-chip.active { background: var(--emerald-dark); color: #fff; border-color: var(--emerald-dark); }
+    .tk-chip.chip-behind.active { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+    .tk-chip.chip-on.active { background: #15803d; border-color: #15803d; color: #fff; }
+    .tk-chip.chip-ahead.active { background: #0369a1; border-color: #0369a1; color: #fff; }
+
+    .tk-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 1.5px 6px;
+      border-radius: 999px;
+      font-size: 9.5px;
+      font-weight: 800;
+      white-space: nowrap;
+      line-height: 1.25;
+    }
+    .tk-badge.tk-ahead { background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; }
+    .tk-badge.tk-on { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
+    .tk-badge.tk-behind { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+    .tk-badge.tk-upcoming { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+
+    .tk-pace-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .tk-pace-banner.tk-ahead { background: #f0f9ff; border-left: 4px solid #0284c7; }
+    .tk-pace-banner.tk-on { background: #f0fdf4; border-left: 4px solid #16a34a; }
+    .tk-pace-banner.tk-behind { background: #fef2f2; border-left: 4px solid #dc2626; }
+    .tk-pace-banner.tk-upcoming { background: #f8fafc; border-left: 4px solid #64748b; }
+    .tk-pace-title { font-weight: 800; color: var(--ink); font-size: 12.5px; }
+    .tk-pace-meta { font-size: 11.5px; color: #334155; margin-top: 2px; line-height: 1.4; }
+    .tk-pace-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .tk-pace-pill.tk-ahead { background: #0284c7; color: #fff; }
+    .tk-pace-pill.tk-on { background: #15803d; color: #fff; }
+    .tk-pace-pill.tk-behind { background: #dc2626; color: #fff; }
+    .tk-pace-pill.tk-upcoming { background: #64748b; color: #fff; }
+
+    /* USR Fit-mode Jadeed cell plan & status styling */
+    .jd-plan-ref {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 3px;
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #475569;
+      margin-bottom: 3px;
+      padding-bottom: 3px;
+      border-bottom: 1px dashed rgba(100, 116, 139, 0.28);
+    }
+    .col-jd.jd-ahead { border-left: 3px solid #0284c7 !important; background: #f0f9ff !important; }
+    .col-jd.jd-on { border-left: 3px solid #16a34a !important; background: #f0fdf4 !important; }
+    .col-jd.jd-behind { border-left: 3px solid #dc2626 !important; background: #fef2f2 !important; }
+
+    /* USR Full-mode dedicated Takhteet Plan column */
+    .th-tk { background: #1e293b !important; color: #fde68a !important; }
+    .col-tk { border-left: 2px solid #cbd5e1; font-size: 11px; vertical-align: middle; }
+    .col-tk.tk-ahead { background: #e0f2fe !important; color: #0c4a6e; }
+    .col-tk.tk-on { background: #ecfdf5 !important; color: #065f46; }
+    .col-tk.tk-behind { background: #fef2f2 !important; color: #991b1b; }
+    .col-tk.tk-upcoming { background: #f8fafc !important; color: #64748b; }
+
     @media print {
       body { background: #fff; }
       .topbar, .search-card, .controls-bar, .warn-banner, .table-footer-note, .drill-back, .toast, .modal-backdrop { display: none !important; }
@@ -810,6 +907,8 @@
           </div>
         </div>
 
+        <div class="tk-filter-bar" id="jpTakhteetFilterBar"></div>
+
         <div id="jpBody">
           <div class="loading-box"><div class="spinner"></div>Loading all students' Jadeed pages...</div>
         </div>
@@ -869,6 +968,8 @@
             <button class="vt-btn" id="btnModeFull" data-mode="full">Full 10-Col</button>
           </div>
         </div>
+
+        <div id="usrTakhteetBanner"></div>
 
         <div id="usrBody"></div>
       </section>
@@ -936,6 +1037,6 @@
     </div>
   </div>
 
-  <script type="module" src="/admin.js?v=20261130"></script>
+  <script type="module" src="/admin.js?v=20261130c"></script>
 </body>
 </html>
