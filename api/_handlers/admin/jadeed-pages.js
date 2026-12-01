@@ -59,9 +59,14 @@ export default async function handler(req, res) {
   const numMonths = Number.isFinite(rawMonths) ? Math.max(1, Math.min(12, rawMonths)) : 3;
 
   const today = nowPKT();
+  const reqYear = parseInt(req.query?.year, 10);
+  const reqMonth = parseInt(req.query?.month, 10);
+  const anchorYear = Number.isFinite(reqYear) && reqYear >= 2020 && reqYear <= 2099 ? reqYear : today.year;
+  const anchorMonth = Number.isFinite(reqMonth) && reqMonth >= 1 && reqMonth <= 12 ? reqMonth : today.month;
+
   const months = [];
   for (let delta = -(numMonths - 1); delta <= 0; delta++) {
-    const { year, month } = shiftMonth(today.year, today.month, delta);
+    const { year, month } = shiftMonth(anchorYear, anchorMonth, delta);
     months.push({
       key: `${year}-${pad2(month)}`,
       year,
@@ -81,6 +86,7 @@ export default async function handler(req, res) {
   const toDate = `${newest.year}-${pad2(newest.month)}-${pad2(daysInMonth(newest.year, newest.month))}`;
   const dateFilter = `(activity_date.gte.${fromDate},activity_date.lte.${toDate})`;
   const currSentinel = `30${String(newest.year).slice(-2)}-${pad2(newest.month)}-01`;
+  const takhteetAsOf = toDate < today.iso ? toDate : today.iso;
 
   const settled = await Promise.allSettled(
     sources.map(async (src) => {
@@ -180,7 +186,7 @@ export default async function handler(req, res) {
         const evalRes = evaluateJadeedVsTakhteet({
           plan: stPlan,
           jadeedEntries: entries,
-          asOfDate: today.iso,
+          asOfDate: takhteetAsOf,
         });
         if (evalRes.summary) {
           const pt = evalRes.summary.planned_target;
@@ -246,6 +252,8 @@ export default async function handler(req, res) {
 
   return res.status(200).json({
     today: today.iso,
+    anchor_year: anchorYear,
+    anchor_month: anchorMonth,
     num_months: numMonths,
     months,
     sources: sourceSummaries,

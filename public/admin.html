@@ -898,10 +898,14 @@
             <button class="m-pill" data-sort="zero">0 First</button>
             <button class="m-pill" data-sort="az">A–Z</button>
           </div>
+          <select id="jpMonthSelect" class="older-select" aria-label="Select report month">
+            <option value="">Current Month</option>
+          </select>
           <select id="jpTeacherSelect" class="older-select" aria-label="Filter by teacher">
             <option value="">All Teachers</option>
           </select>
           <div class="view-toggle" role="group" aria-label="Months range">
+            <button class="vt-btn" id="jpBtn1m" data-m="1">1 Mo</button>
             <button class="vt-btn active" id="jpBtn3m" data-m="3">3 Mo</button>
             <button class="vt-btn" id="jpBtn6m" data-m="6">6 Mo</button>
           </div>
@@ -1037,6 +1041,6 @@
     </div>
   </div>
 
-  <script type="module" src="/admin.js?v=20261130d"></script>
+  <script type="module" src="/admin.js?v=20261201"></script>
 </body>
 </html>

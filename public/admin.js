@@ -18,6 +18,8 @@ const state = {
   viewMode: window.innerWidth >= 760 ? "full" : "compact",
 
   jpMonthsCount: 3,
+  jpYear: null,
+  jpMonth: null,
   jpCache: new Map(),
   jpSourceFilter: "all",
   jpTeacherFilter: "",
@@ -141,20 +143,55 @@ function switchTab(tab, opts = {}) {
 }
 
 /* ==================== TAB 1: COLLECTIVE JADEED PAGES ==================== */
+function getJpCacheKey(monthsCount = state.jpMonthsCount) {
+  return `${state.jpYear || "cur"}-${state.jpMonth || "cur"}::${monthsCount}`;
+}
+
+function getActiveJpPayload() {
+  return state.jpCache.get(getJpCacheKey(state.jpMonthsCount)) || null;
+}
+
+function populateJpMonthSelect(todayIso, anchorYear, anchorMonth) {
+  const sel = $("jpMonthSelect");
+  if (!sel || !todayIso) return;
+  const list = getLast18Months(todayIso).slice(0, 12);
+  const selectedVal = `${anchorYear}-${anchorMonth}`;
+  sel.innerHTML = list
+    .map(
+      (m, idx) =>
+        `<option value="${m.year}-${m.month}" ${`${m.year}-${m.month}` === selectedVal ? "selected" : ""}>${esc(m.label)}${idx === 0 ? " (Current)" : ""}</option>`
+    )
+    .join("");
+}
+
 async function loadJadeedPages(monthsCount = 3, forceRefresh = false) {
   state.jpMonthsCount = monthsCount;
-  if (!forceRefresh && state.jpCache.has(monthsCount)) {
-    renderJadeedPages(state.jpCache.get(monthsCount));
+  const key = getJpCacheKey(monthsCount);
+  if (!forceRefresh && state.jpCache.has(key)) {
+    renderJadeedPages(state.jpCache.get(key));
     return;
   }
 
   $("jpBody").innerHTML = `<div class="loading-box"><div class="spinner"></div>Loading ${monthsCount}-month Jadeed pages across all schools...</div>`;
   try {
-    const res = await fetch(`/api/admin/jadeed-pages?months=${monthsCount}${forceRefresh ? "&refresh=1" : ""}`);
+    const qs = new URLSearchParams({ months: String(monthsCount) });
+    if (state.jpYear && state.jpMonth) {
+      qs.set("year", String(state.jpYear));
+      qs.set("month", String(state.jpMonth));
+    }
+    if (forceRefresh) qs.set("refresh", "1");
+
+    const res = await fetch(`/api/admin/jadeed-pages?${qs.toString()}`);
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
 
-    state.jpCache.set(monthsCount, data);
+    state.jpYear = data.anchor_year || state.jpYear;
+    state.jpMonth = data.anchor_month || state.jpMonth;
+    const resolvedKey = getJpCacheKey(monthsCount);
+    state.jpCache.set(resolvedKey, data);
+    if (resolvedKey !== key) state.jpCache.set(key, data);
+
+    populateJpMonthSelect(data.today, state.jpYear, state.jpMonth);
     state.sources = data.sources || [];
     // Populate student directory immediately from Jadeed Pages (avoids duplicate 4-DB boot query!)
     state.students = (data.rows || []).map((r) => ({
@@ -362,19 +399,22 @@ function renderJadeedPages(payload) {
   const visibleSlice = filtered.slice(0, state.jpLimit);
   const remaining = filtered.length - visibleSlice.length;
 
-  const headCols = months.map((m) => `<th>${esc(m.short)}</th>`).join("");
+  const isSingle = months.length === 1;
+  const headCols = isSingle ? "" : months.map((m) => `<th>${esc(m.short)}</th>`).join("");
   const bodyRows = visibleSlice
     .map((r, idx) => {
       const hasLatest = Boolean(r.latest && r.latest.surah);
       const latestTxt = hasLatest
         ? `✨ ${r.latest.surah}${r.latest.page ? ` P:${r.latest.page}` : ""}${r.latest.ayah ? ` A:${r.latest.ayah}` : ""}`
         : "No Jadeed";
-      const mCells = months
-        .map((m) => {
-          const v = r.months[m.key] || 0;
-          return `<td><span class="${jpPgClass(v)}">${v}</span></td>`;
-        })
-        .join("");
+      const mCells = isSingle
+        ? ""
+        : months
+            .map((m) => {
+              const v = r.months[m.key] || 0;
+              return `<td><span class="${jpPgClass(v)}">${v}</span></td>`;
+            })
+            .join("");
 
       return `<tr data-jpidx="${idx}">
         <td class="jp-rank">${idx + 1}</td>
@@ -396,7 +436,7 @@ function renderJadeedPages(payload) {
 
   const colgroup =
     months.length <= 3
-      ? `<colgroup><col style="width:24px" /><col />${months.map(() => `<col style="width:40px" />`).join("")}<col style="width:44px" /></colgroup>`
+      ? `<colgroup><col style="width:24px" /><col />${isSingle ? "" : months.map(() => `<col style="width:40px" />`).join("")}<col style="width:48px" /></colgroup>`
       : "";
 
   const loadMoreHtml =
@@ -416,7 +456,7 @@ function renderJadeedPages(payload) {
             <th class="jp-rank">#</th>
             <th class="th-st">Student</th>
             ${headCols}
-            <th class="th-tot">Tot</th>
+            <th class="th-tot">${isSingle ? esc(months[0].short) : "Tot"}</th>
           </tr>
         </thead>
         <tbody>${bodyRows}</tbody>
@@ -589,7 +629,7 @@ function getLast18Months(todayIso) {
   return list;
 }
 
-async function selectStudent(st, forceRefresh = false) {
+async function selectStudent(st, forceRefresh = false, preferredMonthKey = null) {
   state.selectedStudent = st;
   pushRecent(st);
 
@@ -612,7 +652,15 @@ async function selectStudent(st, forceRefresh = false) {
   if (!forceRefresh && state.usrCache.has(cacheKey)) {
     const cached = state.usrCache.get(cacheKey);
     const keys = Object.keys(cached.months).sort().reverse();
-    if (!state.activeMonthKey || !cached.months[state.activeMonthKey]) state.activeMonthKey = keys[0];
+    if (preferredMonthKey && cached.months[preferredMonthKey]) {
+      state.activeMonthKey = preferredMonthKey;
+    } else if (preferredMonthKey) {
+      const [py, pm] = preferredMonthKey.split("-").map(Number);
+      await switchMonth(py, pm);
+      return;
+    } else if (!state.activeMonthKey || !cached.months[state.activeMonthKey]) {
+      state.activeMonthKey = keys[0];
+    }
     renderCurrentMonth();
     return;
   }
@@ -622,7 +670,19 @@ async function selectStudent(st, forceRefresh = false) {
   $("usrBody").innerHTML = `<div class="loading-box"><div class="spinner"></div>Loading 3-month USR...</div>`;
 
   try {
-    const res = await fetch(`/api/admin/usr?source_id=${encodeURIComponent(st.source_id)}&student_id=${encodeURIComponent(st.id)}&span=3`);
+    const qs = new URLSearchParams({
+      source_id: st.source_id,
+      student_id: st.id,
+      span: "3",
+    });
+    if (preferredMonthKey) {
+      const [py, pm] = preferredMonthKey.split("-").map(Number);
+      if (py && pm) {
+        qs.set("year", String(py));
+        qs.set("month", String(pm));
+      }
+    }
+    const res = await fetch(`/api/admin/usr?${qs.toString()}`);
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
 
@@ -636,7 +696,7 @@ async function selectStudent(st, forceRefresh = false) {
 
     state.usrCache.set(cacheKey, { today_iso: data.today, months: data.months || {} });
     const keys = Object.keys(data.months || {}).sort().reverse();
-    state.activeMonthKey = keys[0];
+    state.activeMonthKey = preferredMonthKey && data.months?.[preferredMonthKey] ? preferredMonthKey : keys[0];
     renderCurrentMonth();
   } catch (err) {
     $("usrBody").innerHTML = `<div class="loading-box" style="color:#b91c1c;">❌ ${esc(err.message)}</div>`;
@@ -1125,20 +1185,30 @@ $("jpFilterInput").addEventListener("input", () => {
   clearTimeout(jpDebTimer);
   jpDebTimer = setTimeout(() => {
     state.jpLimit = 100;
-    const p = state.jpCache.get(state.jpMonthsCount);
+    const p = getActiveJpPayload();
     if (p) renderJadeedPages(p);
   }, 80);
 });
 $("jpClearFilterBtn").addEventListener("click", () => {
   $("jpFilterInput").value = "";
   state.jpLimit = 100;
-  const p = state.jpCache.get(state.jpMonthsCount);
+  const p = getActiveJpPayload();
   if (p) renderJadeedPages(p);
+});
+$("jpMonthSelect").addEventListener("change", (e) => {
+  if (!e.target.value) return;
+  const [y, m] = e.target.value.split("-").map(Number);
+  if (!y || !m) return;
+  state.jpYear = y;
+  state.jpMonth = m;
+  state.jpLimit = 100;
+  state.jpTakhteetFilter = "all";
+  loadJadeedPages(state.jpMonthsCount, false);
 });
 $("jpTeacherSelect").addEventListener("change", (e) => {
   state.jpTeacherFilter = e.target.value;
   state.jpLimit = 100;
-  const p = state.jpCache.get(state.jpMonthsCount);
+  const p = getActiveJpPayload();
   if (p) renderJadeedPages(p);
 });
 $("jpSortPills").querySelectorAll(".m-pill").forEach((btn) => {
@@ -1147,7 +1217,7 @@ $("jpSortPills").querySelectorAll(".m-pill").forEach((btn) => {
     state.jpLimit = 100;
     $("jpSortPills").querySelectorAll(".m-pill").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
-    const p = state.jpCache.get(state.jpMonthsCount);
+    const p = getActiveJpPayload();
     if (p) renderJadeedPages(p);
   });
 });
@@ -1157,7 +1227,7 @@ $("jpTakhteetFilterBar").addEventListener("click", (e) => {
   if (!chip) return;
   state.jpTakhteetFilter = chip.dataset.tkFilter;
   state.jpLimit = 100;
-  const p = state.jpCache.get(state.jpMonthsCount);
+  const p = getActiveJpPayload();
   if (p) renderJadeedPages(p);
 });
 
@@ -1165,13 +1235,13 @@ $("jpTakhteetFilterBar").addEventListener("click", (e) => {
 $("jpBody").addEventListener("click", (e) => {
   if (e.target.closest("#jpLoadMoreBtn")) {
     state.jpLimit += 150;
-    const p = state.jpCache.get(state.jpMonthsCount);
+    const p = getActiveJpPayload();
     if (p) renderJadeedPages(p);
     return;
   }
   if (e.target.closest("#jpShowAllBtn")) {
     state.jpLimit = 10000;
-    const p = state.jpCache.get(state.jpMonthsCount);
+    const p = getActiveJpPayload();
     if (p) renderJadeedPages(p);
     return;
   }
@@ -1179,25 +1249,35 @@ $("jpBody").addEventListener("click", (e) => {
   if (tr) {
     const row = state.jpFiltered[Number(tr.dataset.jpidx)];
     if (!row) return;
+    const targetKey =
+      state.jpYear && state.jpMonth
+        ? `${state.jpYear}-${String(state.jpMonth).padStart(2, "0")}`
+        : null;
     state.cameFromJpages = true;
     switchTab("usr", { keepDrillBack: true });
-    selectStudent({
-      id: row.id,
-      full_name: row.full_name,
-      its: row.its,
-      class_name: row.class_name,
-      source_id: row.source_id,
-      source_label: row.source_label,
-      source_short: row.source_short,
-      source_color: row.source_color,
-    });
+    selectStudent(
+      {
+        id: row.id,
+        full_name: row.full_name,
+        its: row.its,
+        class_name: row.class_name,
+        source_id: row.source_id,
+        source_label: row.source_label,
+        source_short: row.source_short,
+        source_color: row.source_color,
+      },
+      false,
+      targetKey
+    );
   }
 });
-[$("jpBtn3m"), $("jpBtn6m")].forEach((btn) => {
+[$("jpBtn1m"), $("jpBtn3m"), $("jpBtn6m")].forEach((btn) => {
   btn.addEventListener("click", () => {
-    $("jpBtn3m").classList.toggle("active", btn.dataset.m === "3");
-    $("jpBtn6m").classList.toggle("active", btn.dataset.m === "6");
-    loadJadeedPages(Number(btn.dataset.m), false);
+    const mVal = btn.dataset.m;
+    $("jpBtn1m").classList.toggle("active", mVal === "1");
+    $("jpBtn3m").classList.toggle("active", mVal === "3");
+    $("jpBtn6m").classList.toggle("active", mVal === "6");
+    loadJadeedPages(Number(mVal), false);
   });
 });
 
