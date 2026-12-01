@@ -1818,6 +1818,20 @@ function readPlannerSettingsFromUI() {
 }
 
 // Unified 3-Track Generator: Murajat + Juz'ul Hali + Jadeed (shared holiday & pin ripple!)
+function isDefaultOffDay(wd) {
+  if (Array.isArray(state.meta?.default_off_days)) {
+    return state.meta.default_off_days.includes(wd);
+  }
+  const pid = String(state.meta?.program_id || "").toLowerCase();
+  const pname = String(state.meta?.program_name || "").toLowerCase();
+  const isAfterSchool =
+    pid.includes("after") ||
+    pname.includes("after-school") ||
+    pname.includes("after school") ||
+    pname.includes("after_school");
+  return isAfterSchool ? wd === 0 || wd === 6 : wd === 0;
+}
+
 function generatePlanDays({ year, month, tracks, settings, existingDays = null }) {
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const days = [];
@@ -1944,7 +1958,7 @@ function generatePlanDays({ year, month, tracks, settings, existingDays = null }
     const iso = `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     const wd = new Date(Date.UTC(year, month - 1, d)).getUTCDay();
     const prevRow = existingDays?.[d - 1];
-    const include = prevRow ? Boolean(prevRow.include) : wd !== 0; // Sundays off by default
+    const include = prevRow ? Boolean(prevRow.include) : !isDefaultOffDay(wd); // Sundays off by default (+ Saturdays in After-School)
 
     if (!include) {
       days.push({

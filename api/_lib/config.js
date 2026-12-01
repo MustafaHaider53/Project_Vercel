@@ -222,6 +222,27 @@ export function getSessionSecret() {
   return crypto.createHash("sha256").update(`pv-cookie-v1:${seed}`).digest("hex");
 }
 
+export function getDefaultOffDays(primary, env = getMergedEnv()) {
+  const explicit = String(env.DEFAULT_OFF_DAYS || "").trim();
+  if (explicit) {
+    const parsed = explicit
+      .split(",")
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
+    if (parsed.length) return [...new Set(parsed)];
+  }
+  const id = String(primary?.id || env.PROGRAM_ID || "").toLowerCase();
+  const name = String(env.PROGRAM_NAME || primary?.label || "").toLowerCase();
+  const url = String(primary?.url || env.SUPABASE_URL || "").toLowerCase();
+  const isAfterSchool =
+    id.includes("after") ||
+    name.includes("after-school") ||
+    name.includes("after school") ||
+    name.includes("after_school") ||
+    url.includes("plvqjblfupapsasopjej");
+  return isAfterSchool ? [0, 6] : [0]; // Sun (0) & Sat (6) off in After-School; Sun (0) off elsewhere
+}
+
 export function getAppMeta() {
   const env = getMergedEnv();
   let primary = null;
@@ -233,8 +254,9 @@ export function getAppMeta() {
   return {
     app_mode: (env.APP_MODE || "teacher").trim().toLowerCase(),
     program_id: primary?.id || "main",
-    program_name: (env.PROGRAM_NAME || primary?.label || "AMSB Hifz").trim(),
+    program_name: (env.PROGRAM_NAME || primary?.label || "MSB Hifz").trim(),
     program_color: (env.PROGRAM_COLOR || primary?.color || "#0E6B50").trim(),
+    default_off_days: getDefaultOffDays(primary, env),
   };
 }
 
