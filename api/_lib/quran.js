@@ -317,6 +317,26 @@ export function validateForwardJadeed({
  * @param {Array<string>} monthKeys - e.g. ["2026-09", "2026-10", "2026-11"].
  * @returns {{ byMonth: Record<string, number>, total: number }}
  */
+let _surahPageBounds = null;
+function getSurahPageBounds(surahNum) {
+  if (!_surahPageBounds) {
+    _surahPageBounds = new Map();
+    const meta = getQuranMetadata();
+    for (const [k, info] of Object.entries(meta)) {
+      const pgs = Object.keys(info.pages || {})
+        .map(Number)
+        .filter((n) => n >= 1 && n <= 604);
+      if (pgs.length > 0) {
+        _surahPageBounds.set(Number(k), {
+          first: Math.min(...pgs),
+          last: Math.max(...pgs),
+        });
+      }
+    }
+  }
+  return _surahPageBounds.get(Number(surahNum)) || null;
+}
+
 export function computeSegmentDeltaJadeedPages(allEntriesChronological, monthKeys) {
   const byMonth = Object.fromEntries(monthKeys.map((k) => [k, 0]));
   if (!allEntriesChronological || allEntriesChronological.length === 0) {
@@ -337,56 +357,95 @@ export function computeSegmentDeltaJadeedPages(allEntriesChronological, monthKey
   // Track unique credited Mushaf pages per month so same page isn't double-counted in the same month
   const creditedPagesByMonth = new Map(monthKeys.map((k) => [k, new Set()]));
   let prevPage = null;
+  let prevSurah = null;
+  let prevDate = null;
 
   for (const entry of sorted) {
     const dt = String(entry.activity_date || "");
     const so = Array.isArray(entry.surahs) ? entry.surahs[0] : entry.surahs;
-    const sNum = Number(so?.number || entry.surah_id);
+    const sNum = Number(so?.number || entry.surah_id) || null;
     const pg = resolveMushafPage(sNum, entry.ayah_number, entry.page_number);
     if (!pg || pg < 1 || pg > 604) continue;
 
     if (dt < firstMonthStart) {
       prevPage = pg;
+      prevSurah = sNum;
+      prevDate = dt;
       continue;
     }
 
     const mk = dt.slice(0, 7);
     if (!monthSet.has(mk)) {
       prevPage = pg;
+      prevSurah = sNum;
+      prevDate = dt;
       continue;
     }
 
     const mSet = creditedPagesByMonth.get(mk);
 
     if (prevPage === null) {
-      // First-ever entry for this student
+      // First-ever entry for this student in window
       mSet.add(pg);
-    } else if (pg === prevPage) {
-      // Same page as previous entry: credit only if student hasn't credited this page in this month yet
-      // (only if prevPage wasn't already credited earlier — e.g. continuing a page started last month doesn't double-count unless first entry)
-      if (mSet.size === 0 && dt >= firstMonthStart) {
-        // Same page continued from previous month: credit 0 if exact same page as last month baseline?
-        // Actually if student recited on p.604 (Surah 114 -> 113) they still did Jadeed this month: credit pg once in month.
+    } else if (sNum && prevSurah && sNum === prevSurah) {
+      // Staying inside the same Surah (always memorized forward: increasing pages)
+      if (pg > prevPage) {
+        if (pg - prevPage <= 20) {
+          for (let p = prevPage + 1; p <= pg; p++) mSet.add(p);
+        } else {
+          mSet.add(pg);
+        }
+      } else if (pg === prevPage) {
+        if (mSet.size === 0) mSet.add(pg);
+      } else {
+        // Rare backward revision/re-test inside the same Surah: never fill backward pages
+        if (mSet.size === 0) mSet.add(pg);
+      }
+    } else if (sNum && prevSurah && sNum > prevSurah) {
+      // Forward Surah progression (e.g., Al-Baqarah -> Aal-e-Imran)
+      if (pg === prevPage) {
+        mSet.add(pg);
+      } else if (pg > prevPage && pg - prevPage <= 20) {
+        for (let p = prevPage + 1; p <= pg; p++) mSet.add(p);
+      } else {
+        mSet.add(pg);
+      }
+    } else if (sNum && prevSurah && sNum < prevSurah) {
+      // Reverse Surah progression (e.g., Al-Fath -> Muhammad -> Al-Ahqaf):
+      // NEVER fill backward across unmemorized tail pages of the new Surah or already-done start pages of the previous Surah!
+      const prevBounds = getSurahPageBounds(prevSurah);
+      const curBounds = getSurahPageBounds(sNum);
+      const gapDays = prevDate ? Math.round((Date.parse(dt) - Date.parse(prevDate)) / 86400000) : 999;
+
+      // 1. If immediately adjacent reverse Surah within 14 days, credit any unlogged final page(s) of the completed previous Surah
+      if (
+        prevSurah - sNum === 1 &&
+        gapDays <= 14 &&
+        prevBounds &&
+        prevBounds.last > prevPage &&
+        prevBounds.last - prevPage <= 5
+      ) {
+        for (let p = prevPage + 1; p <= prevBounds.last; p++) mSet.add(p);
+      }
+
+      // 2. Credit forward from the start of the new Surah up to the reached page `pg`
+      if (curBounds && pg >= curBounds.first && pg - curBounds.first <= 20) {
+        for (let p = curBounds.first; p <= pg; p++) mSet.add(p);
+      } else {
         mSet.add(pg);
       }
     } else {
-      const diff = pg - prevPage;
-      const absDiff = Math.abs(diff);
-
-      // Contiguous progression (including skipped days up to 20 pages, forward or reverse Juz order!)
-      if (absDiff <= 20) {
-        const step = diff > 0 ? 1 : -1;
-        for (let p = prevPage + step; step > 0 ? p <= pg : p >= pg; p += step) {
-          mSet.add(p);
-        }
-      } else {
-        // Large non-contiguous jump (e.g., finished Juz 30 p.582 -> jumped to Surah Al-Baqarah p.2)
-        // Credit just the new target page cleanly (never 580!)
+      // Fallback when Surah number is missing: only credit forward deltas, never backward fill
+      if (pg > prevPage && pg - prevPage <= 20) {
+        for (let p = prevPage + 1; p <= pg; p++) mSet.add(p);
+      } else if (pg !== prevPage || mSet.size === 0) {
         mSet.add(pg);
       }
     }
 
     prevPage = pg;
+    prevSurah = sNum;
+    prevDate = dt;
   }
 
   let total = 0;

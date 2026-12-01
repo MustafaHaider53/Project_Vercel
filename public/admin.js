@@ -998,11 +998,13 @@ function renderCurrentMonth() {
   renderMonthControls(entry);
   renderUsrTakhteetBanner(mData);
 
+  const jdPgs = typeof mData.kpis.jadeed_pages === "number" ? mData.kpis.jadeed_pages : mData.kpis.jadeed_count;
+  const jdEnt = mData.kpis.jadeed_count || 0;
   $("kpiGrid").innerHTML = `
     <div class="kpi-box">
       <div class="kpi-lbl">Jadeed</div>
-      <div class="kpi-val">${mData.kpis.jadeed_count}</div>
-      <div class="kpi-sub">entries</div>
+      <div class="kpi-val">${jdPgs} <span style="font-size:11px;font-weight:700;opacity:0.85;">${jdPgs === 1 ? "pg" : "pgs"}</span></div>
+      <div class="kpi-sub">${jdEnt} ${jdEnt === 1 ? "entry" : "entries"}</div>
     </div>`;
 
   const hasPlan = Boolean(mData.takhteet?.has_plan);

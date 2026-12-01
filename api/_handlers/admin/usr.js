@@ -9,6 +9,7 @@ import {
   formatMurajatLabel,
   formatJuzulhaliLabel,
   isScheduledWorkingDay,
+  computeSegmentDeltaJadeedPages,
   parseLockedTakhteetPlan,
   evaluateJadeedVsTakhteet,
 } from "../../_lib/quran.js";
@@ -56,7 +57,7 @@ function sentinelDateForMonth(year, month) {
   return `30${String(year).slice(-2)}-${pad2(month)}-01`;
 }
 
-function buildMonthPayload(year, month, grouped, todayIso, student, takhteetEval = null) {
+function buildMonthPayload(year, month, grouped, todayIso, student, takhteetEval = null, jadeedPages = 0) {
   const lastDay = daysInMonth(year, month);
   const days = [];
 
@@ -150,6 +151,7 @@ function buildMonthPayload(year, month, grouped, todayIso, student, takhteetEval
       juzulhali_pages: juzulhaliPages,
       juzulhali_avg: juzulhaliMarksCount > 0 ? Number((juzulhaliMarksSum / juzulhaliMarksCount).toFixed(1)) : null,
       jadeed_count: jadeedCount,
+      jadeed_pages: jadeedPages,
       active_days: totalActiveDays,
       working_days: totalWorkingDays,
       attendance_pct: totalWorkingDays > 0 ? Math.round((totalActiveDays / totalWorkingDays) * 100) : null,
@@ -341,9 +343,12 @@ export default async function handler(req, res) {
       }
     }
     const allJadeedChron = baselineJadeed ? [baselineJadeed, ...jadeedRows] : jadeedRows;
+    const monthKeysAsc = [...targetList].reverse().map((m) => `${m.year}-${pad2(m.month)}`);
+    const jadeedPagesByMonth = computeSegmentDeltaJadeedPages(allJadeedChron, monthKeysAsc).byMonth;
 
     const monthsMap = {};
     for (const { year, month } of targetList) {
+      const mKey = `${year}-${pad2(month)}`;
       const sent = sentinelDateForMonth(year, month);
       const plan = lockMap.get(sent) || null;
       const monthEndIso = `${year}-${pad2(month)}-${pad2(daysInMonth(year, month))}`;
@@ -351,7 +356,15 @@ export default async function handler(req, res) {
       const takhteetEval = plan
         ? evaluateJadeedVsTakhteet({ plan, jadeedEntries: allJadeedChron, asOfDate: asOf })
         : null;
-      const payload = buildMonthPayload(year, month, grouped, today.iso, student, takhteetEval);
+      const payload = buildMonthPayload(
+        year,
+        month,
+        grouped,
+        today.iso,
+        student,
+        takhteetEval,
+        jadeedPagesByMonth[mKey] || 0
+      );
       monthsMap[payload.key] = payload;
     }
 
