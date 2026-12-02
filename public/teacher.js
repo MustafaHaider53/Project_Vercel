@@ -1382,7 +1382,7 @@ function checkClientForwardGuard() {
     if (pg < lP || ay <= lA) {
       blockReason = `🔒 Must move forward past ${latest.surah_name} Ayah ${lA} (P:${lP}).`;
     }
-  } else if (lS >= 58 && lS <= 114 && sNum > lS && sNum <= 114) {
+  } else if (lS >= 46 && lS <= 114 && sNum > lS && sNum <= 114) {
     blockReason = `🔒 Backward Surah blocked: student is already on ${latest.surah_name} (#${lS}).`;
   }
 
@@ -1433,8 +1433,8 @@ function renderJadeedSection() {
       initSurah = lS;
       initAyah = lA + 1;
     } else {
-      // Finished the last ayah of previous Surah -> advance to next logical Surah Ayah 1
-      initSurah = lS >= 58 && lS <= 114 ? Math.max(1, lS - 1) : Math.min(114, lS + 1);
+      // Finished the last ayah of previous Surah -> advance to next logical Surah Ayah 1 (MSB: 114->46 then 2->45)
+      initSurah = lS === 46 ? 2 : lS > 46 && lS <= 114 ? lS - 1 : Math.min(114, lS + 1);
       initAyah = 1;
     }
   } else {
@@ -2274,7 +2274,7 @@ async function loadPlannerMonth() {
     const startAyah = res.suggested_start?.ayah || 1;
     $("planStartSurah").value = String(startSurah);
     $("planStartAyah").value = String(startAyah);
-    $("planDirection").value = startSurah >= 58 ? "reverse" : "forward";
+    $("planDirection").value = startSurah >= 46 ? "reverse" : "forward";
     state.planner.direction = $("planDirection").value;
 
     const mrFrom = res.suggested_murajat?.from_sipara || 30;

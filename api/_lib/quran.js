@@ -273,24 +273,35 @@ export function validateForwardJadeed({
     };
   }
 
-  // Case 3: Direction guard within reverse-memorized Juz 28–30 (Surahs 58–114 go 114 -> 58)
-  if (latestSurahNum >= 58 && latestSurahNum <= 114 && sNum > latestSurahNum && sNum <= 114) {
-    return {
-      allowed: false,
-      code: "BACKWARD_REVERSE_SURAH",
-      reason: `Cannot move backward from ${latestSurahName} (#${latestSurahNum}) to ${surahMeta.name_en} (#${sNum}) in Juz 28–30.`,
-    };
-  }
-
-  // Case 4: Direction guard within forward-memorized Juz 1–27 (Surahs 2–57 go 2 -> 57 unless student's history is reverse)
-  if (latestSurahNum >= 2 && latestSurahNum <= 57 && sNum >= 2 && sNum < latestSurahNum) {
-    // Detect if student's own history in Surahs 2..57 moves reverse
+  // Case 3: Direction guard within reverse-memorized Juz 26–30 (Surahs 46–114 go 114 -> 46 unless student's history is forward)
+  if (latestSurahNum >= 46 && latestSurahNum <= 114 && sNum > latestSurahNum && sNum <= 114) {
     let reverseTransitions = 0;
     let forwardTransitions = 0;
     for (let i = 1; i < sorted.length; i++) {
       const pS = Number((Array.isArray(sorted[i - 1].surahs) ? sorted[i - 1].surahs[0] : sorted[i - 1].surahs)?.number || sorted[i - 1].surah_id);
       const cS = Number((Array.isArray(sorted[i].surahs) ? sorted[i].surahs[0] : sorted[i].surahs)?.number || sorted[i].surah_id);
-      if (pS >= 2 && pS <= 57 && cS >= 2 && cS <= 57 && pS !== cS) {
+      if (pS >= 46 && pS <= 114 && cS >= 46 && cS <= 114 && pS !== cS) {
+        if (cS < pS) reverseTransitions++;
+        else forwardTransitions++;
+      }
+    }
+    if (forwardTransitions <= reverseTransitions) {
+      return {
+        allowed: false,
+        code: "BACKWARD_REVERSE_SURAH",
+        reason: `Cannot move backward from ${latestSurahName} (#${latestSurahNum}) to ${surahMeta.name_en} (#${sNum}) in Juz 26–30.`,
+      };
+    }
+  }
+
+  // Case 4: Direction guard within forward-memorized Juz 1–25 (Surahs 2–45 go 2 -> 45 unless student's history is reverse)
+  if (latestSurahNum >= 2 && latestSurahNum <= 45 && sNum >= 2 && sNum < latestSurahNum) {
+    let reverseTransitions = 0;
+    let forwardTransitions = 0;
+    for (let i = 1; i < sorted.length; i++) {
+      const pS = Number((Array.isArray(sorted[i - 1].surahs) ? sorted[i - 1].surahs[0] : sorted[i - 1].surahs)?.number || sorted[i - 1].surah_id);
+      const cS = Number((Array.isArray(sorted[i].surahs) ? sorted[i].surahs[0] : sorted[i].surahs)?.number || sorted[i].surah_id);
+      if (pS >= 2 && pS <= 45 && cS >= 2 && cS <= 45 && pS !== cS) {
         if (cS < pS) reverseTransitions++;
         else forwardTransitions++;
       }
@@ -585,7 +596,7 @@ export function parseLockedTakhteetPlan(rawText) {
     }
     if (rev > fwd) direction = "reverse";
     else if (fwd > rev) direction = "forward";
-    else direction = validWorkDays[0].surah_number >= 58 ? "reverse" : "forward";
+    else direction = validWorkDays[0].surah_number >= 46 ? "reverse" : "forward";
   }
 
   return { direction, days };
