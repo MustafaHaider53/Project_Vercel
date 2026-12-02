@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0E6B50" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230E6B50'/><text x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='18'>📖</text></svg>" />
-  <link rel="stylesheet" href="/styles.css?v=20261130b" />
+  <link rel="stylesheet" href="/styles.css?v=20261202" />
   <title>MSB Hifz — Project Vercel</title>
 </head>
 <body>
@@ -310,20 +310,23 @@
                   <button type="button" class="chip" data-mr-pace="2">2 Siparas</button>
                 </div>
               </div>
-              <div class="two-col">
-                <div class="field">
-                  <label for="planMrFrom">From Sipara</label>
-                  <select id="planMrFrom" class="select"></select>
+              <div class="field">
+                <label>Memorized Siparas (Tap to Toggle)</label>
+                <div id="mrPresetRow" class="mr-preset-row">
+                  <button type="button" class="mr-preset-btn" data-mr-preset="30_26">30–26</button>
+                  <button type="button" class="mr-preset-btn" data-mr-preset="30_28">30–28</button>
+                  <button type="button" class="mr-preset-btn" data-mr-preset="all">All 1–30</button>
+                  <button type="button" class="mr-preset-btn" data-mr-preset="clear">Clear</button>
                 </div>
-                <div class="field">
-                  <label for="planMrTo">To Sipara</label>
-                  <select id="planMrTo" class="select"></select>
-                </div>
+                <div id="mrSiparaGrid" class="sipara-grid" role="group" aria-label="Select Murajat Siparas"></div>
+                <div id="mrSiparaPreview" class="mr-preview-bar">Selected (3): 30 → 29 → 28</div>
               </div>
               <div class="field">
                 <label for="planMrDirection">Rotation Order</label>
                 <select id="planMrDirection" class="select">
-                  <option value="reverse">30 → 1 (Reverse / Juz Amma First)</option>
+                  <option value="new_nizam">New Nizam (30→26, then 1→25)</option>
+                  <option value="old_nizam">Old Nizam (30, then 1→29)</option>
+                  <option value="reverse">30 → 1 (Reverse)</option>
                   <option value="forward">1 → 30 (Forward)</option>
                 </select>
               </div>
@@ -470,6 +473,7 @@
               <div class="field">
                 <label for="planDirection">Order</label>
                 <select id="planDirection" class="select">
+                  <option value="new_nizam">New Nizam (114→46, then 2→45)</option>
                   <option value="reverse">114 → 1 (Rev)</option>
                   <option value="forward">1 → 114 (Fwd)</option>
                 </select>
@@ -576,7 +580,7 @@
     </div>
   </div>
 
-  <script type="module" src="/teacher.js?v=20261202b"></script>
+  <script type="module" src="/teacher.js?v=20261202c"></script>
 </body>
 </html>
 

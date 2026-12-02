@@ -182,8 +182,154 @@ export function resolveMushafPage(surahNumber, ayahNumber, fallbackPage = null) 
   return pageNums[0] || Number(fallbackPage) || null;
 }
 
+export const MSB_NEW_NIZAM_REVERSE_MIN_SURAH = 46; // Siparas 30->26 (Surahs 114->46)
+export const MSB_OLD_NIZAM_REVERSE_MIN_SURAH = 78; // Sipara 30 only (Surahs 114->78)
+
+export function getSurahLastAyah(surahNumber) {
+  const meta = getQuranMetadata();
+  const sMeta = meta[String(surahNumber)];
+  if (!sMeta?.pages) return 0;
+  let maxAy = 0;
+  for (const list of Object.values(sMeta.pages)) {
+    for (const a of list || []) {
+      const n = Number(a);
+      if (n > maxAy) maxAy = n;
+    }
+  }
+  return maxAy;
+}
+
+/**
+ * Infers whether a student follows Old Nizam (30 rev, then 1->29 fwd)
+ * or New Nizam (30->26 rev, then 1->25 fwd) from their chronological Jadeed history.
+ * Returns "old" | "new" | "unknown".
+ */
+export function inferStudentNizam(sortedHistory) {
+  if (!Array.isArray(sortedHistory) || sortedHistory.length < 2) return "unknown";
+  let oldForwardSignals = 0;
+  let newReverseSignals = 0;
+
+  for (let i = 1; i < sortedHistory.length; i++) {
+    const pObj = Array.isArray(sortedHistory[i - 1].surahs)
+      ? sortedHistory[i - 1].surahs[0]
+      : sortedHistory[i - 1].surahs;
+    const cObj = Array.isArray(sortedHistory[i].surahs)
+      ? sortedHistory[i].surahs[0]
+      : sortedHistory[i].surahs;
+    const pS = Number(pObj?.number || sortedHistory[i - 1].surah_id);
+    const cS = Number(cObj?.number || sortedHistory[i].surah_id);
+    if (!pS || !cS || pS === cS || pS === 1 || cS === 1) continue;
+
+    // Entering or moving forward inside overlap zone Siparas 26–29 (Surahs 46–77), including #45 -> #46!
+    if (cS >= 46 && cS <= 77 && pS >= 2 && pS < cS) {
+      oldForwardSignals++;
+    }
+    // Entering or moving reverse inside overlap zone Siparas 26–29 (Surahs 46–77), including #78 -> #77!
+    if (cS >= 46 && cS <= 77 && pS > cS && pS <= 114) {
+      newReverseSignals++;
+    }
+    // Direct New Nizam wrap: Sipara 26 (Al-Ahqaf #46) -> Sipara 1 (Al-Baqarah #2)
+    if (pS === 46 && cS === 2) {
+      newReverseSignals += 2;
+    }
+  }
+
+  if (oldForwardSignals > newReverseSignals) return "old";
+  if (newReverseSignals > oldForwardSignals) return "new";
+  return "unknown";
+}
+
+/**
+ * Builds lightweight Jadeed guard context from a student's history so both
+ * server validation and mobile phone UI enforce 100% identical rules.
+ */
+export function buildJadeedGuardContext(historyEntries) {
+  if (!Array.isArray(historyEntries) || historyEntries.length === 0) {
+    return {
+      inferred_nizam: "unknown",
+      completed_surahs: [],
+      partial_max_ayah: {},
+    };
+  }
+  const sorted = [...historyEntries].sort((a, b) => {
+    const da = String(a.activity_date || "");
+    const db = String(b.activity_date || "");
+    if (da !== db) return da.localeCompare(db);
+    return String(a.created_at || "").localeCompare(String(b.created_at || ""));
+  });
+
+  const latest = sorted[sorted.length - 1];
+  const latestObj = Array.isArray(latest.surahs) ? latest.surahs[0] : latest.surahs;
+  const latestSurahNum = Number(latestObj?.number || latest.surah_id);
+
+  // Track highest logged ayah per earlier Surah (excluding the current active Surah)
+  const maxAyahBySurah = new Map();
+  for (const e of sorted) {
+    const so = Array.isArray(e.surahs) ? e.surahs[0] : e.surahs;
+    const sn = Number(so?.number || e.surah_id);
+    const ay = Number(e.ayah_number) || 0;
+    if (!sn || sn === latestSurahNum) continue;
+    if (ay > (maxAyahBySurah.get(sn) || 0)) {
+      maxAyahBySurah.set(sn, ay);
+    }
+  }
+
+  const completedSurahs = [];
+  const partialMaxAyah = {};
+  for (const [sn, maxAy] of maxAyahBySurah.entries()) {
+    if (sn === 1) continue; // Al-Fatihah onboarding never blocks
+    const lastAy = getSurahLastAyah(sn);
+    if (lastAy > 0 && maxAy >= lastAy) {
+      completedSurahs.push(sn);
+    } else if (maxAy > 0) {
+      partialMaxAyah[String(sn)] = maxAy;
+    }
+  }
+
+  return {
+    inferred_nizam: inferStudentNizam(sorted),
+    completed_surahs: completedSurahs.sort((a, b) => a - b),
+    partial_max_ayah: partialMaxAyah,
+  };
+}
+
+/**
+ * Orders a non-contiguous set of memorized Murajat Siparas (1–30)
+ * according to New Nizam, Old Nizam, Reverse, or Forward rotation.
+ */
+export function orderMurajatSiparas(siparas, direction = "new_nizam") {
+  const unique = [
+    ...new Set(
+      (Array.isArray(siparas) ? siparas : [])
+        .map(Number)
+        .filter((n) => Number.isInteger(n) && n >= 1 && n <= 30)
+    ),
+  ];
+  if (unique.length === 0) return [30];
+
+  if (direction === "forward") {
+    return unique.sort((a, b) => a - b);
+  }
+  if (direction === "reverse") {
+    return unique.sort((a, b) => b - a);
+  }
+  if (direction === "old_nizam") {
+    // Sipara 30 first (if selected), then 1 -> 29 ascending
+    const has30 = unique.includes(30);
+    const rest = unique.filter((n) => n !== 30).sort((a, b) => a - b);
+    return has30 ? [30, ...rest] : rest;
+  }
+  // Default "new_nizam": Siparas 30 -> 26 descending, then 1 -> 25 ascending
+  const top = unique.filter((n) => n >= 26).sort((a, b) => b - a);
+  const low = unique.filter((n) => n <= 25).sort((a, b) => a - b);
+  return [...top, ...low];
+}
+
 /**
  * Validates that a new Jadeed entry strictly moves FORWARD (for E-learning compatibility).
+ * Supports BOTH MSB syllabi:
+ *  - New Nizam: Siparas 30->26 reverse (Surahs 114->46), then Siparas 1->25 forward (Surahs 2->45)
+ *  - Old Nizam: Sipara 30 reverse (Surahs 114->78), then Siparas 1->29 forward (Surahs 2->77)
  * Teachers are strictly blocked from backward entries; Admin (Burooj) can pass adminOverride=true.
  */
 export function validateForwardJadeed({
@@ -260,57 +406,85 @@ export function validateForwardJadeed({
     return { allowed: true };
   }
 
-  // Case 2: Different Surah — block returning to ANY Surah already memorized earlier
-  const earlierVisited = sorted.slice(0, -1).find((e) => {
-    const so = Array.isArray(e.surahs) ? e.surahs[0] : e.surahs;
-    return Number(so?.number || e.surah_id) === sNum;
-  });
-  if (earlierVisited) {
+  // Onboarding Surah #1 (Al-Fatihah) never blocks transitioning to a student's real syllabus Surah
+  if (latestSurahNum === 1) {
+    return { allowed: true };
+  }
+
+  const ctx = buildJadeedGuardContext(sorted);
+
+  // Case 2: Earlier visited Surah — block if already 100% completed, or if returning to <= max logged ayah
+  if (ctx.completed_surahs.includes(sNum)) {
     return {
       allowed: false,
       code: "REVISIT_COMPLETED_SURAH",
-      reason: `Cannot move backward to ${surahMeta.name_en} (already recited on ${earlierVisited.activity_date}; student is now on ${latestSurahName}).`,
+      reason: `Cannot move backward to ${surahMeta.name_en} (already completed earlier; student is now on ${latestSurahName}).`,
+    };
+  }
+  const prevPartialMax = ctx.partial_max_ayah[String(sNum)];
+  if (prevPartialMax !== undefined) {
+    if (ay <= prevPartialMax) {
+      return {
+        allowed: false,
+        code: "BACKWARD_PARTIAL_SURAH",
+        reason: `Cannot go backward in ${surahMeta.name_en}: previously reached Ayah ${prevPartialMax}, you selected Ayah ${ay}.`,
+      };
+    }
+    return { allowed: true, resumed_partial: true };
+  }
+
+  // Case 3: Sipara 30 (Surahs 78–114) — strictly reverse (114 -> 78) in BOTH Old and New Nizam
+  if (latestSurahNum >= 78 && latestSurahNum <= 114 && sNum > latestSurahNum && sNum <= 114) {
+    return {
+      allowed: false,
+      code: "BACKWARD_REVERSE_SURAH",
+      reason: `Cannot move backward from ${latestSurahName} (#${latestSurahNum}) to ${surahMeta.name_en} (#${sNum}) in Sipara 30.`,
     };
   }
 
-  // Case 3: Direction guard within reverse-memorized Juz 26–30 (Surahs 46–114 go 114 -> 46 unless student's history is forward)
-  if (latestSurahNum >= 46 && latestSurahNum <= 114 && sNum > latestSurahNum && sNum <= 114) {
-    let reverseTransitions = 0;
-    let forwardTransitions = 0;
-    for (let i = 1; i < sorted.length; i++) {
-      const pS = Number((Array.isArray(sorted[i - 1].surahs) ? sorted[i - 1].surahs[0] : sorted[i - 1].surahs)?.number || sorted[i - 1].surah_id);
-      const cS = Number((Array.isArray(sorted[i].surahs) ? sorted[i].surahs[0] : sorted[i].surahs)?.number || sorted[i].surah_id);
-      if (pS >= 46 && pS <= 114 && cS >= 46 && cS <= 114 && pS !== cS) {
-        if (cS < pS) reverseTransitions++;
-        else forwardTransitions++;
-      }
-    }
-    if (forwardTransitions <= reverseTransitions) {
-      return {
-        allowed: false,
-        code: "BACKWARD_REVERSE_SURAH",
-        reason: `Cannot move backward from ${latestSurahName} (#${latestSurahNum}) to ${surahMeta.name_en} (#${sNum}) in Juz 26–30.`,
-      };
-    }
-  }
-
-  // Case 4: Direction guard within forward-memorized Juz 1–25 (Surahs 2–45 go 2 -> 45 unless student's history is reverse)
+  // Case 4: Siparas 1–25 (Surahs 2–45) — strictly forward (2 -> 45) in BOTH Old and New Nizam
   if (latestSurahNum >= 2 && latestSurahNum <= 45 && sNum >= 2 && sNum < latestSurahNum) {
-    let reverseTransitions = 0;
-    let forwardTransitions = 0;
+    let revLow = 0;
+    let fwdLow = 0;
     for (let i = 1; i < sorted.length; i++) {
       const pS = Number((Array.isArray(sorted[i - 1].surahs) ? sorted[i - 1].surahs[0] : sorted[i - 1].surahs)?.number || sorted[i - 1].surah_id);
       const cS = Number((Array.isArray(sorted[i].surahs) ? sorted[i].surahs[0] : sorted[i].surahs)?.number || sorted[i].surah_id);
       if (pS >= 2 && pS <= 45 && cS >= 2 && cS <= 45 && pS !== cS) {
-        if (cS < pS) reverseTransitions++;
-        else forwardTransitions++;
+        if (cS < pS) revLow++;
+        else fwdLow++;
       }
     }
-    if (reverseTransitions <= forwardTransitions) {
+    if (revLow <= fwdLow) {
       return {
         allowed: false,
         code: "BACKWARD_FORWARD_SURAH",
         reason: `Cannot move backward from ${latestSurahName} (#${latestSurahNum}) to ${surahMeta.name_en} (#${sNum}).`,
+      };
+    }
+  }
+
+  // Case 5: Overlap zone Siparas 26–29 (Surahs 46–77) — Nizam-aware!
+  if (latestSurahNum >= 46 && latestSurahNum <= 77) {
+    // BOTH Nizams complete Sipara 30 (#78–114) BEFORE Siparas 26–29 -> always block jumping back to #78–114
+    if (sNum >= 78 && sNum <= 114) {
+      return {
+        allowed: false,
+        code: "BACKWARD_REVERSE_SURAH",
+        reason: `Cannot move backward from ${latestSurahName} (#${latestSurahNum}) to ${surahMeta.name_en} (#${sNum}) in Sipara 30.`,
+      };
+    }
+    if (ctx.inferred_nizam === "new" && sNum > latestSurahNum && sNum <= 77) {
+      return {
+        allowed: false,
+        code: "BACKWARD_REVERSE_SURAH",
+        reason: `Cannot move backward from ${latestSurahName} (#${latestSurahNum}) to ${surahMeta.name_en} (#${sNum}) in New Nizam (Siparas 26–30).`,
+      };
+    }
+    if (ctx.inferred_nizam === "old" && sNum >= 2 && sNum < latestSurahNum) {
+      return {
+        allowed: false,
+        code: "BACKWARD_FORWARD_SURAH",
+        reason: `Cannot move backward from ${latestSurahName} (#${latestSurahNum}) to ${surahMeta.name_en} (#${sNum}) in Old Nizam (Siparas 1–29).`,
       };
     }
   }

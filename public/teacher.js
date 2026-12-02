@@ -1377,13 +1377,38 @@ function checkClientForwardGuard() {
   const lP = Number(latest.page_number);
   const lA = Number(latest.ayah_number);
 
+  const guard = state.dayData?.jadeed_guard || {};
+  const inferredNizam = guard.inferred_nizam || "unknown";
+  const completedSurahs = Array.isArray(guard.completed_surahs) ? guard.completed_surahs : [];
+  const partialMaxAyah = guard.partial_max_ayah || {};
+
   let blockReason = "";
   if (sNum === lS) {
     if (pg < lP || ay <= lA) {
       blockReason = `🔒 Must move forward past ${latest.surah_name} Ayah ${lA} (P:${lP}).`;
     }
-  } else if (lS >= 46 && lS <= 114 && sNum > lS && sNum <= 114) {
+  } else if (lS === 1) {
+    // Al-Fatihah onboarding never blocks
+    blockReason = "";
+  } else if (completedSurahs.includes(sNum)) {
+    blockReason = `🔒 ${getSurahDisplayName(sNum)} (#${sNum}) was already completed earlier.`;
+  } else if (partialMaxAyah[String(sNum)] !== undefined) {
+    const prevMax = Number(partialMaxAyah[String(sNum)]) || 0;
+    if (ay <= prevMax) {
+      blockReason = `🔒 Cannot go backward in ${getSurahDisplayName(sNum)}: previously reached Ayah ${prevMax}.`;
+    }
+  } else if (lS >= 78 && lS <= 114 && sNum > lS && sNum <= 114) {
+    blockReason = `🔒 Backward Surah blocked in Sipara 30: student is already on ${latest.surah_name} (#${lS}).`;
+  } else if (lS >= 2 && lS <= 45 && sNum >= 2 && sNum < lS) {
     blockReason = `🔒 Backward Surah blocked: student is already on ${latest.surah_name} (#${lS}).`;
+  } else if (lS >= 46 && lS <= 77) {
+    if (sNum >= 78 && sNum <= 114) {
+      blockReason = `🔒 Backward Surah blocked: cannot return to Sipara 30 from ${latest.surah_name} (#${lS}).`;
+    } else if (inferredNizam === "new" && sNum > lS && sNum <= 77) {
+      blockReason = `🔒 Backward Surah blocked (New Nizam): student is already on ${latest.surah_name} (#${lS}).`;
+    } else if (inferredNizam === "old" && sNum >= 2 && sNum < lS) {
+      blockReason = `🔒 Backward Surah blocked (Old Nizam): student is already on ${latest.surah_name} (#${lS}).`;
+    }
   }
 
   if (blockReason) {
@@ -1433,8 +1458,15 @@ function renderJadeedSection() {
       initSurah = lS;
       initAyah = lA + 1;
     } else {
-      // Finished the last ayah of previous Surah -> advance to next logical Surah Ayah 1 (MSB: 114->46 then 2->45)
-      initSurah = lS === 46 ? 2 : lS > 46 && lS <= 114 ? lS - 1 : Math.min(114, lS + 1);
+      // Finished the last ayah of previous Surah -> advance to next logical Surah Ayah 1 (respects Old vs New Nizam!)
+      const nizam = data.jadeed_guard?.inferred_nizam || "unknown";
+      if (lS >= 78 && lS <= 114) {
+        initSurah = lS === 78 && nizam === "old" ? 2 : lS - 1;
+      } else if (lS >= 46 && lS <= 77) {
+        initSurah = nizam === "old" ? Math.min(77, lS + 1) : lS === 46 ? 2 : lS - 1;
+      } else {
+        initSurah = Math.min(114, lS + 1);
+      }
       initAyah = 1;
     }
   } else {
@@ -1663,13 +1695,63 @@ function populatePlannerMonthYear() {
   const years = [yNow - 1, yNow, yNow + 1];
   $("planYear").innerHTML = years.map((y) => `<option value="${y}" ${y === yNow ? "selected" : ""}>${y}</option>`).join("");
 
-  // Populate Sipara 30 -> 1 dropdowns for Murajat & Juz'ul Hali
+  // Populate Sipara 30 -> 1 dropdown for Juz'ul Hali + 30-Sipara tap grid for Murajat
   const sipOpts = Array.from({ length: 30 }, (_, i) => 30 - i)
     .map((n) => `<option value="${n}">Sipara ${n}</option>`)
     .join("");
-  $("planMrFrom").innerHTML = sipOpts;
-  $("planMrTo").innerHTML = sipOpts;
   $("planJhSipara").innerHTML = `<option value="">None (Pages only)</option>${sipOpts}`;
+  renderMrSiparaGrid();
+}
+
+const MR_GRID_ORDER = [
+  30, 29, 28, 27, 26,
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
+];
+
+function orderMurajatSiparas(siparas, direction = "new_nizam") {
+  const unique = [
+    ...new Set(
+      (Array.isArray(siparas) ? siparas : [])
+        .map(Number)
+        .filter((n) => Number.isInteger(n) && n >= 1 && n <= 30)
+    ),
+  ];
+  if (unique.length === 0) return [30];
+  if (direction === "forward") return unique.sort((a, b) => a - b);
+  if (direction === "reverse") return unique.sort((a, b) => b - a);
+  if (direction === "old_nizam") {
+    const has30 = unique.includes(30);
+    const rest = unique.filter((n) => n !== 30).sort((a, b) => a - b);
+    return has30 ? [30, ...rest] : rest;
+  }
+  const top = unique.filter((n) => n >= 26).sort((a, b) => b - a);
+  const low = unique.filter((n) => n <= 25).sort((a, b) => a - b);
+  return [...top, ...low];
+}
+
+function renderMrSiparaGrid() {
+  const grid = $("mrSiparaGrid");
+  if (!grid) return;
+  const selected = new Set(Array.isArray(state.planner.mrSiparas) ? state.planner.mrSiparas : [30, 29, 28]);
+  grid.innerHTML = MR_GRID_ORDER.map((n) => {
+    const cls = ["sipara-grid-btn", n >= 26 ? "top5" : "", selected.has(n) ? "active" : ""].filter(Boolean).join(" ");
+    return `<button type="button" class="${cls}" data-plan-mr-sipara="${n}" aria-pressed="${selected.has(n)}">${n}</button>`;
+  }).join("");
+  updateMrSiparaPreview();
+}
+
+function updateMrSiparaPreview() {
+  const el = $("mrSiparaPreview");
+  if (!el) return;
+  const raw = Array.isArray(state.planner.mrSiparas) ? state.planner.mrSiparas : [];
+  if (!raw.length) {
+    el.textContent = "Tap at least 1 Sipara above (defaults to Sipara 30)";
+    return;
+  }
+  const dir = $("planMrDirection")?.value || state.planner.mrDirection || "new_nizam";
+  const ordered = orderMurajatSiparas(raw, dir);
+  const shown = ordered.length > 12 ? `${ordered.slice(0, 10).join(" → ")} → … → ${ordered[ordered.length - 1]}` : ordered.join(" → ");
+  el.textContent = `Selected (${ordered.length}): ${shown}`;
 }
 
 function switchPlannerSettingsTab(tab) {
@@ -1763,6 +1845,34 @@ $("mrPaceChips").addEventListener("click", (e) => {
   state.planner.mrPace = Number(btn.dataset.mrPace);
   $("mrPaceChips").querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
   btn.classList.add("active");
+});
+
+// Murajat Sipara tap-grid & 1-tap presets
+$("mrSiparaGrid")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-plan-mr-sipara]");
+  if (!btn) return;
+  const n = Number(btn.dataset.planMrSipara);
+  const set = new Set(Array.isArray(state.planner.mrSiparas) ? state.planner.mrSiparas : [30, 29, 28]);
+  if (set.has(n)) set.delete(n);
+  else set.add(n);
+  state.planner.mrSiparas = [...set];
+  renderMrSiparaGrid();
+});
+
+$("mrPresetRow")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-mr-preset]");
+  if (!btn) return;
+  const p = btn.dataset.mrPreset;
+  if (p === "30_26") state.planner.mrSiparas = [30, 29, 28, 27, 26];
+  else if (p === "30_28") state.planner.mrSiparas = [30, 29, 28];
+  else if (p === "all") state.planner.mrSiparas = Array.from({ length: 30 }, (_, i) => i + 1);
+  else if (p === "clear") state.planner.mrSiparas = [];
+  renderMrSiparaGrid();
+});
+
+$("planMrDirection")?.addEventListener("change", () => {
+  state.planner.mrDirection = $("planMrDirection").value || "new_nizam";
+  updateMrSiparaPreview();
 });
 
 // Murajat Surah pace chips
@@ -1864,9 +1974,8 @@ function formatSurahChunkLabel(nums) {
 function readPlannerSettingsFromUI() {
   const p = state.planner;
   p.mrMode = p.mrMode || "sipara";
-  p.mrFrom = Number($("planMrFrom").value) || 30;
-  p.mrTo = Number($("planMrTo").value) || 28;
-  p.mrDirection = $("planMrDirection").value || "reverse";
+  p.mrDirection = $("planMrDirection").value || "new_nizam";
+  p.mrSiparas = Array.isArray(p.mrSiparas) && p.mrSiparas.length ? p.mrSiparas : [30];
   p.mrSurahPace = Number(p.mrSurahPace) || 1;
   p.mrFromSurah = Number($("planMrFromSurah")?.value) || 114;
   p.mrToSurah = Number($("planMrToSurah")?.value) || 78;
@@ -1885,13 +1994,15 @@ function readPlannerSettingsFromUI() {
   p.jhToSurah = Number($("planJhToSurah")?.value) || 78;
   p.jhSurahDirection = $("planJhSurahDirection")?.value || "reverse";
 
-  p.direction = $("planDirection").value || "reverse";
+  p.direction = $("planDirection").value || "new_nizam";
+  const orderedMr = orderMurajatSiparas(p.mrSiparas, p.mrDirection);
   return {
     murajat: {
       mode: p.mrMode,
       pace: p.mrPace,
-      from: p.mrFrom,
-      to: p.mrTo,
+      siparas: orderedMr,
+      from: orderedMr[0],
+      to: orderedMr[orderedMr.length - 1],
       direction: p.mrDirection,
       surah_pace: p.mrSurahPace,
       from_surah: p.mrFromSurah,
@@ -1941,9 +2052,11 @@ function generatePlanDays({ year, month, tracks, settings, existingDays = null }
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const days = [];
 
-  // 1. Murajat cursor
+  // 1. Murajat cursor (supports non-contiguous Sipara pool + legacy from/to plans!)
   const mrMode = settings.murajat.mode || "sipara";
-  const mrPool = buildMurajatPool(settings.murajat.from, settings.murajat.to, settings.murajat.direction);
+  const mrPool = Array.isArray(settings.murajat.siparas) && settings.murajat.siparas.length
+    ? orderMurajatSiparas(settings.murajat.siparas, settings.murajat.direction || "new_nizam")
+    : buildMurajatPool(settings.murajat.from, settings.murajat.to, settings.murajat.direction);
   const mrPace = Number(settings.murajat.pace) || 1;
   const mrSurahPool = buildSurahPool(
     settings.murajat.from_surah ?? 114,
@@ -2057,6 +2170,16 @@ function generatePlanDays({ year, month, tracks, settings, existingDays = null }
   let curSurah = Number(jdCfg.start_surah) || 114;
   let curAyah = Math.max(1, Number(jdCfg.start_ayah) || 1);
 
+  const nextJadeedSurah = (sn, dir) => {
+    if (dir === "forward") return Math.min(114, sn + 1);
+    if (dir === "new_nizam") {
+      if (sn > 46) return sn - 1;
+      if (sn === 46) return 2;
+      return Math.min(45, sn + 1);
+    }
+    return Math.max(1, sn - 1);
+  };
+
   const advanceJadeedDay = () => {
     if (!tracks.jadeed) {
       return { surah_number: null, surah_name: "", page: null, from_ayah: null, to_ayah: null };
@@ -2084,7 +2207,7 @@ function generatePlanDays({ year, month, tracks, settings, existingDays = null }
     if (endIdx + 1 < flat.length) {
       curAyah = flat[endIdx + 1].ayah;
     } else {
-      curSurah = jdCfg.direction === "forward" ? Math.min(114, curSurah + 1) : Math.max(1, curSurah - 1);
+      curSurah = nextJadeedSurah(curSurah, jdCfg.direction);
       curAyah = 1;
     }
 
@@ -2138,7 +2261,7 @@ function generatePlanDays({ year, month, tracks, settings, existingDays = null }
           curSurah = prevRow.surah_number;
           curAyah = nextPos.ayah;
         } else {
-          curSurah = jdCfg.direction === "forward" ? Math.min(114, prevRow.surah_number + 1) : Math.max(1, prevRow.surah_number - 1);
+          curSurah = nextJadeedSurah(prevRow.surah_number, jdCfg.direction);
           curAyah = 1;
         }
       } else if (!tracks.jadeed) {
@@ -2185,16 +2308,16 @@ function applyPlannerSettingsToUI(settings) {
   if (settings.murajat) {
     p.mrMode = settings.murajat.mode || "sipara";
     p.mrPace = Number(settings.murajat.pace) || 1;
-    p.mrFrom = Number(settings.murajat.from) || 30;
-    p.mrTo = Number(settings.murajat.to) || 28;
-    p.mrDirection = settings.murajat.direction || "reverse";
+    p.mrDirection = settings.murajat.direction || "new_nizam";
+    p.mrSiparas = Array.isArray(settings.murajat.siparas) && settings.murajat.siparas.length
+      ? settings.murajat.siparas
+      : buildMurajatPool(settings.murajat.from || 30, settings.murajat.to || 28, p.mrDirection);
     p.mrSurahPace = Number(settings.murajat.surah_pace) || 1;
     p.mrFromSurah = Number(settings.murajat.from_surah) || 114;
     p.mrToSurah = Number(settings.murajat.to_surah) || 78;
     p.mrSurahDirection = settings.murajat.surah_direction || "reverse";
-    $("planMrFrom").value = String(p.mrFrom);
-    $("planMrTo").value = String(p.mrTo);
     $("planMrDirection").value = p.mrDirection;
+    renderMrSiparaGrid();
     if ($("planMrFromSurah")) $("planMrFromSurah").value = String(p.mrFromSurah);
     if ($("planMrToSurah")) $("planMrToSurah").value = String(p.mrToSurah);
     if ($("planMrSurahDirection")) $("planMrSurahDirection").value = p.mrSurahDirection;
@@ -2269,18 +2392,25 @@ async function loadPlannerMonth() {
     state.planner.actuals = res.actuals;
     state.planner.editingIdx = -1;
 
-    // Pre-fill smart defaults from student history
+    // Pre-fill smart defaults from student history (respects Old vs New Nizam!)
     const startSurah = res.suggested_start?.surah_number || 114;
     const startAyah = res.suggested_start?.ayah || 1;
+    const inferredNizam = state.dayData?.jadeed_guard?.inferred_nizam || "unknown";
     $("planStartSurah").value = String(startSurah);
     $("planStartAyah").value = String(startAyah);
-    $("planDirection").value = startSurah >= 46 ? "reverse" : "forward";
+    $("planDirection").value =
+      inferredNizam === "old" && startSurah <= 77
+        ? "forward"
+        : startSurah >= 46
+        ? "new_nizam"
+        : "forward";
     state.planner.direction = $("planDirection").value;
 
-    const mrFrom = res.suggested_murajat?.from_sipara || 30;
-    const mrTo = res.suggested_murajat?.to_sipara || 28;
-    $("planMrFrom").value = String(mrFrom);
-    $("planMrTo").value = String(mrTo);
+    const recentMr = Array.isArray(res.suggested_murajat?.recent_siparas) ? res.suggested_murajat.recent_siparas : [];
+    state.planner.mrSiparas = recentMr.length ? recentMr : [30, 29, 28];
+    state.planner.mrDirection = inferredNizam === "old" ? "old_nizam" : "new_nizam";
+    $("planMrDirection").value = state.planner.mrDirection;
+    renderMrSiparaGrid();
     $("planJhFixedPages").value = String(res.suggested_juzulhali?.pages || 3);
 
     if (res.locked && res.plan) {

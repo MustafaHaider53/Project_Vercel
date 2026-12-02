@@ -897,6 +897,72 @@ body {
 .track-pill.track-mr.active { background: #EFF6FF; border-color: #3B82F6; color: #1D4ED8; }
 .track-pill.track-jh.active { background: #FFFBEB; border-color: #F59E0B; color: #B45309; }
 .track-pill.track-jd.active { background: #ECFDF5; border-color: var(--emerald); color: var(--emerald-dark); }
+
+/* Murajat 30-Sipara Multi-Select Tap Grid (360px safe, zero overflow) */
+.mr-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 7px;
+}
+.mr-preset-btn {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #FAF8F2;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+.mr-preset-btn:active {
+  background: var(--emerald-soft);
+  border-color: var(--emerald);
+  color: var(--emerald-dark);
+}
+.sipara-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+.sipara-grid-btn {
+  height: 34px;
+  border-radius: 8px;
+  border: 1.5px solid var(--border);
+  background: #fff;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sipara-grid-btn.top5 {
+  background: #FFFDF7;
+  border-color: #E7DEC8;
+}
+.sipara-grid-btn.active {
+  background: var(--emerald);
+  border-color: var(--emerald-dark);
+  color: #fff;
+  box-shadow: 0 1px 4px rgba(14, 107, 80, 0.25);
+}
+.mr-preview-bar {
+  margin-top: 7px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  color: #1E40AF;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  word-break: break-word;
+}
 .kpi-grid.cols-3-compact {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

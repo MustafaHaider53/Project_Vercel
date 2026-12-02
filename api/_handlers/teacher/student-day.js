@@ -1,7 +1,7 @@
 import { getPrimarySource } from "../../_lib/config.js";
 import { requireAuth } from "../../_lib/auth.js";
 import { supabaseSelect, nowPKT } from "../../_lib/supabase.js";
-import { calcMarks } from "../../_lib/quran.js";
+import { calcMarks, buildJadeedGuardContext } from "../../_lib/quran.js";
 
 export default async function handler(req, res) {
   const session = requireAuth(req, res);
@@ -51,7 +51,7 @@ export default async function handler(req, res) {
         select: "id,activity_date,surah_id,page_number,ayah_number,created_at,surahs(id,number,name_en,name_ar)",
         student_id: `eq.${studentId}`,
         order: "activity_date.desc,created_at.desc",
-        limit: "1",
+        limit: "250",
       }),
       supabaseSelect(source, "jadeed_daily", {
         select: "no_jadeed,weak_hifz,airab_mistakes,time_exceeded,weak_murajat,weak_juzulhali",
@@ -152,6 +152,7 @@ export default async function handler(req, res) {
 
     const latestRow = latestJadeed[0] || null;
     const latestSurahObj = latestRow ? (Array.isArray(latestRow.surahs) ? latestRow.surahs[0] : latestRow.surahs) : null;
+    const jadeedGuard = buildJadeedGuardContext(latestJadeed);
 
     return res.status(200).json({
       date: dateIso,
@@ -183,6 +184,7 @@ export default async function handler(req, res) {
             ayah_number: Number(latestRow.ayah_number),
           }
         : null,
+      jadeed_guard: jadeedGuard,
       no_jadeed: Boolean(todayJadeedDaily[0]?.no_jadeed && todayJadeed.length === 0),
       no_jadeed_details: todayJadeedDaily[0] || null,
       homework: todayHw[0]
