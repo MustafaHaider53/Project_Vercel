@@ -4,14 +4,23 @@ const NAMED_SCHOOLS = [
   { prefix: "MAIN", id: "main", label: "Main / Mukhayyam", short: "Main", color: "#0E6B50" },
   { prefix: "INTER_SCHOOL", id: "inter_school", label: "Inter-School", short: "Inter-School", color: "#1d4ed8" },
   { prefix: "AFTER_SCHOOL", id: "after_school", label: "After-School", short: "After-School", color: "#7e22ce" },
-  { prefix: "SIBYAAN", id: "sibyaan", label: "Sibyaan", short: "Sibyaan", color: "#d97706" },
+  { prefix: "ATFAAL", id: "atfaal", label: "Atfaal", short: "Atfaal", color: "#d97706" },
+  { prefix: "SIBYAAN", id: "atfaal", label: "Atfaal", short: "Atfaal", color: "#d97706" },
 ];
 
+function normalizeProgramDisplayName(name) {
+  const s = String(name || "").trim();
+  if (!s) return s;
+  return s.replace(/\bSibyaan\b/gi, "Atfaal");
+}
+
 function normalizeSource(s, idx = 0) {
+  const rawLabel = normalizeProgramDisplayName(s.label || s.id || `School ${idx + 1}`);
+  const rawShort = normalizeProgramDisplayName(s.short || s.label || s.id || `School ${idx + 1}`);
   return {
     id: String(s.id || `source_${idx + 1}`).trim(),
-    label: String(s.label || s.id || `School ${idx + 1}`).trim(),
-    short: String(s.short || s.label || s.id || `School ${idx + 1}`).trim(),
+    label: rawLabel,
+    short: rawShort,
     color: String(s.color || "#0E6B50").trim(),
     url: String(s.url || "").trim().replace(/\/+$/, ""),
     key: String(s.key || "").trim(),
@@ -74,10 +83,11 @@ export function getPrimarySource() {
   const url = (env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
   const key = (env.SUPABASE_KEY || "").trim();
   if (url && key && url.startsWith("http")) {
+    const label = normalizeProgramDisplayName(env.PROGRAM_NAME || "MSB Hifz");
     return {
       id: (env.PROGRAM_ID || "main").trim(),
-      label: (env.PROGRAM_NAME || "MSB Hifz").trim(),
-      short: (env.PROGRAM_NAME || "MSB").trim(),
+      label,
+      short: normalizeProgramDisplayName(env.PROGRAM_NAME || "MSB"),
       color: (env.PROGRAM_COLOR || "#0E6B50").trim(),
       url,
       key,
@@ -254,7 +264,7 @@ export function getAppMeta() {
   return {
     app_mode: (env.APP_MODE || "teacher").trim().toLowerCase(),
     program_id: primary?.id || "main",
-    program_name: (env.PROGRAM_NAME || primary?.label || "MSB Hifz").trim(),
+    program_name: normalizeProgramDisplayName(env.PROGRAM_NAME || primary?.label || "MSB Hifz"),
     program_color: (env.PROGRAM_COLOR || primary?.color || "#0E6B50").trim(),
     default_off_days: getDefaultOffDays(primary, env),
   };
