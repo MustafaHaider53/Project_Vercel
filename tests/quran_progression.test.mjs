@@ -8,6 +8,8 @@ import {
   validateForwardJadeed,
   computeSegmentDeltaJadeedPages,
   orderMurajatSiparas,
+  getSurahPageWeights,
+  buildBalancedSurahChunks,
   parseLockedTakhteetPlan,
   evaluateJadeedVsTakhteet,
 } from "../api/_lib/quran.js";
@@ -257,3 +259,45 @@ test("Surah last ayah lookup matches Mushaf metadata", () => {
   assert.equal(getSurahLastAyah(46), 35);
   assert.equal(getSurahLastAyah(2), 286);
 });
+
+// ============================================================================
+// 7. BALANCED SURAH-WISE GROUPING (Mushaf-page equalized daily workload)
+// ============================================================================
+test("Balanced Surah grouping: Juz 30 (114->78) @ ~3p/day produces 8 equal days with zero loss/duplication", () => {
+  const juz30 = Array.from({ length: 37 }, (_, i) => 114 - i);
+  const chunks = buildBalancedSurahChunks(juz30, 3);
+  assert.equal(chunks.length, 8);
+  // Flattened surahs must equal exact juz30 order (no missing, no duplicates)
+  assert.deepEqual(
+    chunks.flatMap((c) => c.surahs),
+    juz30
+  );
+  // First day packs more short surahs than last day (long surahs)
+  assert.ok(chunks[0].surahs.length > chunks[chunks.length - 1].surahs.length);
+  // Every day stays tightly balanced around 3 pages (2.2p .. 3.8p)
+  for (const c of chunks) {
+    assert.ok(c.pages >= 2.2 && c.pages <= 3.8, `Unbalanced day: ${JSON.stringify(c)}`);
+  }
+});
+
+test("Balanced Surah grouping: Juz 30 @ ~5p/day (quarter sipara) produces 5 balanced days", () => {
+  const juz30 = Array.from({ length: 37 }, (_, i) => 114 - i);
+  const chunks = buildBalancedSurahChunks(juz30, 5);
+  assert.equal(chunks.length, 5);
+  assert.deepEqual(
+    chunks.flatMap((c) => c.surahs),
+    juz30
+  );
+  for (const c of chunks) {
+    assert.ok(c.pages >= 4.0 && c.pages <= 5.5, `Unbalanced day at 5p: ${JSON.stringify(c)}`);
+  }
+});
+
+test("Balanced Surah grouping: Long Surah heavier than target (Al-Mulk ~2.2p @ 1p target) gets its own day", () => {
+  const weights = getSurahPageWeights();
+  assert.ok(weights[114] < 0.5 && weights[67] > 2.0 && weights[2] > 45);
+  const chunks = buildBalancedSurahChunks([69, 68, 67], 1);
+  assert.equal(chunks.length, 3);
+  assert.deepEqual(chunks.map((c) => c.surahs), [[69], [68], [67]]);
+});
+

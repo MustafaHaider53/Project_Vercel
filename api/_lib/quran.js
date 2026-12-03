@@ -325,6 +325,82 @@ export function orderMurajatSiparas(siparas, direction = "new_nizam") {
   return [...top, ...low];
 }
 
+let _surahPageWeights = null;
+/**
+ * Computes exact fractional Madani Mushaf page length for every Surah (1–114).
+ * Pages shared by multiple short Surahs (e.g. Page 604) are apportioned by ayah share.
+ */
+export function getSurahPageWeights() {
+  if (_surahPageWeights) return _surahPageWeights;
+  const meta = getQuranMetadata();
+  const pageTotalAyahs = {};
+  for (const info of Object.values(meta)) {
+    for (const [pg, ays] of Object.entries(info.pages || {})) {
+      pageTotalAyahs[pg] = (pageTotalAyahs[pg] || 0) + (ays?.length || 0);
+    }
+  }
+  const weights = {};
+  for (const [sStr, info] of Object.entries(meta)) {
+    let w = 0;
+    for (const [pg, ays] of Object.entries(info.pages || {})) {
+      const denom = pageTotalAyahs[pg] || 1;
+      w += (ays?.length || 0) / denom;
+    }
+    weights[Number(sStr)] = Number(w.toFixed(3));
+  }
+  _surahPageWeights = weights;
+  return weights;
+}
+
+/**
+ * Partitions an ordered list of Surah numbers into equal-effort contiguous daily groups
+ * targeting `targetPages` Mushaf pages/day (never splits a Surah mid-way).
+ * Uses optimal variance-minimizing DP so there is never an awkward tiny leftover day.
+ */
+export function buildBalancedSurahChunks(surahList, targetPages = 3) {
+  const list = Array.isArray(surahList) ? surahList.map(Number).filter((n) => n >= 1 && n <= 114) : [];
+  const n = list.length;
+  if (n === 0) return [];
+  const target = Math.max(0.5, Math.min(20, Number(targetPages) || 3));
+  const weightsMap = getSurahPageWeights();
+  const weights = list.map((s) => weightsMap[s] || 1);
+
+  const pref = [0];
+  for (const w of weights) pref.push(pref[pref.length - 1] + w);
+  const totalW = pref[n];
+  const k = Math.max(1, Math.min(n, Math.round(totalW / target)));
+  const ideal = totalW / k;
+
+  const dp = Array.from({ length: k + 1 }, () => Array(n + 1).fill(Infinity));
+  const parent = Array.from({ length: k + 1 }, () => Array(n + 1).fill(0));
+  dp[0][0] = 0;
+
+  for (let d = 1; d <= k; d++) {
+    for (let i = d; i <= n; i++) {
+      for (let j = d - 1; j < i; j++) {
+        const dayW = pref[i] - pref[j];
+        const cost = dp[d - 1][j] + (dayW - ideal) * (dayW - ideal);
+        if (cost < dp[d][i]) {
+          dp[d][i] = cost;
+          parent[d][i] = j;
+        }
+      }
+    }
+  }
+
+  const chunks = [];
+  let idx = n;
+  for (let d = k; d >= 1; d--) {
+    const start = parent[d][idx];
+    chunks.unshift({
+      surahs: list.slice(start, idx),
+      pages: Number((pref[idx] - pref[start]).toFixed(1)),
+    });
+    idx = start;
+  }
+  return chunks;
+}
+
 /**
  * Validates that a new Jadeed entry strictly moves FORWARD (for E-learning compatibility).
  * Supports BOTH MSB syllabi:

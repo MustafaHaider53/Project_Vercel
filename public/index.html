@@ -334,6 +334,23 @@
             <!-- Surah-wise Murajat -->
             <div id="mrSurahWrap" class="hidden">
               <div class="field">
+                <label>Surah Grouping</label>
+                <div id="mrSurahGroupChips" class="sipara-row">
+                  <button type="button" class="chip active" data-mr-surah-group="balanced">⚖️ Balanced (~Pages)</button>
+                  <button type="button" class="chip" data-mr-surah-group="fixed">🔢 Fixed Count</button>
+                </div>
+              </div>
+              <div id="mrSurahBalancedWrap" class="field">
+                <label>Daily Target (~Mushaf Pages)</label>
+                <div id="mrSurahPagesChips" class="sipara-row">
+                  <button type="button" class="chip" data-mr-surah-pages="1">~1p</button>
+                  <button type="button" class="chip" data-mr-surah-pages="2">~2p</button>
+                  <button type="button" class="chip active" data-mr-surah-pages="3">~3p</button>
+                  <button type="button" class="chip" data-mr-surah-pages="4">~4p</button>
+                  <button type="button" class="chip" data-mr-surah-pages="5">~5p</button>
+                </div>
+              </div>
+              <div id="mrSurahFixedWrap" class="field hidden">
                 <label>Surahs Per Day</label>
                 <div id="mrSurahPaceChips" class="sipara-row">
                   <button type="button" class="chip active" data-mr-surah-pace="1">1 Surah</button>
@@ -359,6 +376,7 @@
                   <option value="forward">1 → 114 (Forward)</option>
                 </select>
               </div>
+              <div id="mrSurahPreview" class="mr-preview-bar" style="margin-bottom:8px;">Balanced Cycle: 8 days (~2.5–3.3p/day)</div>
             </div>
           </div>
 
@@ -417,6 +435,23 @@
             <!-- Surah-wise Juz'ul Hali Options -->
             <div id="jhSurahWrap" class="hidden">
               <div class="field">
+                <label>Surah Grouping</label>
+                <div id="jhSurahGroupChips" class="sipara-row">
+                  <button type="button" class="chip active" data-jh-surah-group="balanced">⚖️ Balanced (~Pages)</button>
+                  <button type="button" class="chip" data-jh-surah-group="fixed">🔢 Fixed Count</button>
+                </div>
+              </div>
+              <div id="jhSurahBalancedWrap" class="field">
+                <label>Daily Target (~Mushaf Pages)</label>
+                <div id="jhSurahPagesChips" class="sipara-row">
+                  <button type="button" class="chip" data-jh-surah-pages="1">~1p</button>
+                  <button type="button" class="chip" data-jh-surah-pages="2">~2p</button>
+                  <button type="button" class="chip active" data-jh-surah-pages="3">~3p</button>
+                  <button type="button" class="chip" data-jh-surah-pages="4">~4p</button>
+                  <button type="button" class="chip" data-jh-surah-pages="5">~5p</button>
+                </div>
+              </div>
+              <div id="jhSurahFixedWrap" class="field hidden">
                 <label>Surahs Per Day</label>
                 <div id="jhSurahPaceChips" class="sipara-row">
                   <button type="button" class="chip active" data-jh-surah-pace="1">1 Surah</button>
@@ -442,6 +477,7 @@
                   <option value="forward">1 → 114 (Forward)</option>
                 </select>
               </div>
+              <div id="jhSurahPreview" class="mr-preview-bar" style="margin-bottom:8px;">Balanced Cycle: 8 days (~2.5–3.3p/day)</div>
             </div>
           </div>
 
@@ -580,7 +616,7 @@
     </div>
   </div>
 
-  <script type="module" src="/teacher.js?v=20261202c"></script>
+  <script type="module" src="/teacher.js?v=20261203"></script>
 </body>
 </html>
 

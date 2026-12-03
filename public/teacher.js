@@ -1768,6 +1768,14 @@ function syncMrModeInputs() {
   const m = state.planner.mrMode || "sipara";
   $("mrSiparaWrap")?.classList.toggle("hidden", m !== "sipara");
   $("mrSurahWrap")?.classList.toggle("hidden", m !== "surah");
+  syncMrSurahGroupUI();
+}
+
+function syncMrSurahGroupUI() {
+  const grp = state.planner.mrSurahGroup || "balanced";
+  $("mrSurahBalancedWrap")?.classList.toggle("hidden", grp !== "balanced");
+  $("mrSurahFixedWrap")?.classList.toggle("hidden", grp !== "fixed");
+  updateSurahCyclePreview("mr");
 }
 
 function syncJhModeInputs() {
@@ -1776,6 +1784,14 @@ function syncJhModeInputs() {
   $("jhRotateWrap").classList.toggle("hidden", m !== "rotate");
   $("jhProgWrap").classList.toggle("hidden", m !== "progressive");
   $("jhSurahWrap")?.classList.toggle("hidden", m !== "surah");
+  syncJhSurahGroupUI();
+}
+
+function syncJhSurahGroupUI() {
+  const grp = state.planner.jhSurahGroup || "balanced";
+  $("jhSurahBalancedWrap")?.classList.toggle("hidden", grp !== "balanced");
+  $("jhSurahFixedWrap")?.classList.toggle("hidden", grp !== "fixed");
+  updateSurahCyclePreview("jh");
 }
 
 function syncTrackButtons() {
@@ -1875,13 +1891,38 @@ $("planMrDirection")?.addEventListener("change", () => {
   updateMrSiparaPreview();
 });
 
-// Murajat Surah pace chips
+// Murajat Surah grouping mode (Balanced ~Pages vs Fixed Count)
+$("mrSurahGroupChips")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-mr-surah-group]");
+  if (!btn) return;
+  state.planner.mrSurahGroup = btn.dataset.mrSurahGroup || "balanced";
+  $("mrSurahGroupChips").querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
+  btn.classList.add("active");
+  syncMrSurahGroupUI();
+});
+
+// Murajat Surah balanced target pages chips
+$("mrSurahPagesChips")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-mr-surah-pages]");
+  if (!btn) return;
+  state.planner.mrSurahPages = Number(btn.dataset.mrSurahPages) || 3;
+  $("mrSurahPagesChips").querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
+  btn.classList.add("active");
+  updateSurahCyclePreview("mr");
+});
+
+// Murajat Surah fixed pace chips
 $("mrSurahPaceChips")?.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-mr-surah-pace]");
   if (!btn) return;
   state.planner.mrSurahPace = Number(btn.dataset.mrSurahPace) || 1;
   $("mrSurahPaceChips").querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
   btn.classList.add("active");
+  updateSurahCyclePreview("mr");
+});
+
+["planMrFromSurah", "planMrToSurah", "planMrSurahDirection"].forEach((id) => {
+  $(id)?.addEventListener("change", () => updateSurahCyclePreview("mr"));
 });
 
 // Juz'ul Hali mode chips
@@ -1894,13 +1935,38 @@ $("jhModeChips").addEventListener("click", (e) => {
   syncJhModeInputs();
 });
 
-// Juz'ul Hali Surah pace chips
+// Juz'ul Hali Surah grouping mode (Balanced ~Pages vs Fixed Count)
+$("jhSurahGroupChips")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-jh-surah-group]");
+  if (!btn) return;
+  state.planner.jhSurahGroup = btn.dataset.jhSurahGroup || "balanced";
+  $("jhSurahGroupChips").querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
+  btn.classList.add("active");
+  syncJhSurahGroupUI();
+});
+
+// Juz'ul Hali Surah balanced target pages chips
+$("jhSurahPagesChips")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-jh-surah-pages]");
+  if (!btn) return;
+  state.planner.jhSurahPages = Number(btn.dataset.jhSurahPages) || 3;
+  $("jhSurahPagesChips").querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
+  btn.classList.add("active");
+  updateSurahCyclePreview("jh");
+});
+
+// Juz'ul Hali Surah fixed pace chips
 $("jhSurahPaceChips")?.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-jh-surah-pace]");
   if (!btn) return;
   state.planner.jhSurahPace = Number(btn.dataset.jhSurahPace) || 1;
   $("jhSurahPaceChips").querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
   btn.classList.add("active");
+  updateSurahCyclePreview("jh");
+});
+
+["planJhFromSurah", "planJhToSurah", "planJhSurahDirection"].forEach((id) => {
+  $(id)?.addEventListener("change", () => updateSurahCyclePreview("jh"));
 });
 
 // Jadeed pace chips
@@ -1971,11 +2037,110 @@ function formatSurahChunkLabel(nums) {
   return `${first} – ${last} (${nums.length})`;
 }
 
+let _clientSurahWeights = null;
+function getClientSurahPageWeights() {
+  if (_clientSurahWeights && Object.keys(_clientSurahWeights).length > 0) return _clientSurahWeights;
+  const meta = state.quranMeta || {};
+  const keys = Object.keys(meta);
+  if (!keys.length) return {};
+  const pageTotalAyahs = {};
+  for (const info of Object.values(meta)) {
+    for (const [pg, ays] of Object.entries(info.pages || {})) {
+      pageTotalAyahs[pg] = (pageTotalAyahs[pg] || 0) + (ays?.length || 0);
+    }
+  }
+  const weights = {};
+  for (const [sStr, info] of Object.entries(meta)) {
+    let w = 0;
+    for (const [pg, ays] of Object.entries(info.pages || {})) {
+      w += (ays?.length || 0) / (pageTotalAyahs[pg] || 1);
+    }
+    weights[Number(sStr)] = Number(w.toFixed(3));
+  }
+  _clientSurahWeights = weights;
+  return weights;
+}
+
+function buildBalancedSurahChunks(surahList, targetPages = 3) {
+  const list = Array.isArray(surahList) ? surahList.map(Number).filter((n) => n >= 1 && n <= 114) : [];
+  const n = list.length;
+  if (n === 0) return [];
+  const target = Math.max(0.5, Math.min(20, Number(targetPages) || 3));
+  const weightsMap = getClientSurahPageWeights();
+  const weights = list.map((s) => weightsMap[s] || 1);
+
+  const pref = [0];
+  for (const w of weights) pref.push(pref[pref.length - 1] + w);
+  const totalW = pref[n];
+  const k = Math.max(1, Math.min(n, Math.round(totalW / target)));
+  const ideal = totalW / k;
+
+  const dp = Array.from({ length: k + 1 }, () => Array(n + 1).fill(Infinity));
+  const parent = Array.from({ length: k + 1 }, () => Array(n + 1).fill(0));
+  dp[0][0] = 0;
+
+  for (let d = 1; d <= k; d++) {
+    for (let i = d; i <= n; i++) {
+      for (let j = d - 1; j < i; j++) {
+        const dayW = pref[i] - pref[j];
+        const cost = dp[d - 1][j] + (dayW - ideal) * (dayW - ideal);
+        if (cost < dp[d][i]) {
+          dp[d][i] = cost;
+          parent[d][i] = j;
+        }
+      }
+    }
+  }
+
+  const chunks = [];
+  let idx = n;
+  for (let d = k; d >= 1; d--) {
+    const start = parent[d][idx];
+    chunks.unshift({
+      surahs: list.slice(start, idx),
+      pages: Number((pref[idx] - pref[start]).toFixed(1)),
+    });
+    idx = start;
+  }
+  return chunks;
+}
+
+function updateSurahCyclePreview(prefix) {
+  const isMr = prefix === "mr";
+  const el = $(isMr ? "mrSurahPreview" : "jhSurahPreview");
+  if (!el) return;
+  const fromS = Number($(isMr ? "planMrFromSurah" : "planJhFromSurah")?.value) || 114;
+  const toS = Number($(isMr ? "planMrToSurah" : "planJhToSurah")?.value) || 78;
+  const dir = $(isMr ? "planMrSurahDirection" : "planJhSurahDirection")?.value || "reverse";
+  const grp = (isMr ? state.planner.mrSurahGroup : state.planner.jhSurahGroup) || "balanced";
+  const pool = buildSurahPool(fromS, toS, dir);
+  if (!pool.length) {
+    el.textContent = "Select a Surah range above";
+    return;
+  }
+  if (grp === "balanced") {
+    const targetP = Number(isMr ? state.planner.mrSurahPages : state.planner.jhSurahPages) || 3;
+    const chunks = buildBalancedSurahChunks(pool, targetP);
+    const minP = Math.min(...chunks.map((c) => c.pages));
+    const maxP = Math.max(...chunks.map((c) => c.pages));
+    const pRange = minP === maxP ? `~${minP}p/day` : `~${minP}–${maxP}p/day`;
+    const d1 = formatSurahChunkLabel(chunks[0]?.surahs || []);
+    el.textContent = `Balanced Cycle: ${chunks.length} ${chunks.length === 1 ? "day" : "days"} (${pRange}) · Day 1: ${d1}`;
+  } else {
+    const pace = Math.max(1, Number(isMr ? state.planner.mrSurahPace : state.planner.jhSurahPace) || 1);
+    const daysCnt = Math.ceil(pool.length / pace);
+    const d1 = formatSurahChunkLabel(pool.slice(0, Math.min(pace, pool.length)));
+    el.textContent = `Fixed Cycle: ${daysCnt} ${daysCnt === 1 ? "day" : "days"} (${pace} ${pace === 1 ? "Surah" : "Surahs"}/day) · Day 1: ${d1}`;
+  }
+}
+
 function readPlannerSettingsFromUI() {
   const p = state.planner;
   p.mrMode = p.mrMode || "sipara";
   p.mrDirection = $("planMrDirection").value || "new_nizam";
   p.mrSiparas = Array.isArray(p.mrSiparas) && p.mrSiparas.length ? p.mrSiparas : [30];
+  p.mrSurahGroup = p.mrSurahGroup || "balanced";
+  p.mrSurahPages = Number(p.mrSurahPages) || 3;
   p.mrSurahPace = Number(p.mrSurahPace) || 1;
   p.mrFromSurah = Number($("planMrFromSurah")?.value) || 114;
   p.mrToSurah = Number($("planMrToSurah")?.value) || 78;
@@ -1989,6 +2154,8 @@ function readPlannerSettingsFromUI() {
   p.jhStartPages = Math.max(1, Math.min(10, Number($("planJhStartPages").value) || 3));
   p.jhMaxCap = Math.max(p.jhStartPages, Math.min(20, Number($("planJhMaxCap").value) || 10));
   p.jhGrowEvery = Math.max(1, Number($("planJhGrowEvery").value) || 2);
+  p.jhSurahGroup = p.jhSurahGroup || "balanced";
+  p.jhSurahPages = Number(p.jhSurahPages) || 3;
   p.jhSurahPace = Number(p.jhSurahPace) || 1;
   p.jhFromSurah = Number($("planJhFromSurah")?.value) || 114;
   p.jhToSurah = Number($("planJhToSurah")?.value) || 78;
@@ -2004,6 +2171,8 @@ function readPlannerSettingsFromUI() {
       from: orderedMr[0],
       to: orderedMr[orderedMr.length - 1],
       direction: p.mrDirection,
+      surah_group: p.mrSurahGroup,
+      surah_pages: p.mrSurahPages,
       surah_pace: p.mrSurahPace,
       from_surah: p.mrFromSurah,
       to_surah: p.mrToSurah,
@@ -2018,6 +2187,8 @@ function readPlannerSettingsFromUI() {
       start_pages: p.jhStartPages,
       max_cap: p.jhMaxCap,
       grow_every: p.jhGrowEvery,
+      surah_group: p.jhSurahGroup,
+      surah_pages: p.jhSurahPages,
       surah_pace: p.jhSurahPace,
       from_surah: p.jhFromSurah,
       to_surah: p.jhToSurah,
@@ -2063,12 +2234,25 @@ function generatePlanDays({ year, month, tracks, settings, existingDays = null }
     settings.murajat.to_surah ?? 78,
     settings.murajat.surah_direction || "reverse"
   );
+  const mrSurahGroup = settings.murajat.surah_group || "balanced";
+  const mrSurahPages = Number(settings.murajat.surah_pages) || 3;
   const mrSurahPace = Math.max(1, Math.min(10, Number(settings.murajat.surah_pace) || 1));
+  const mrBalancedChunks = mrMode === "surah" && mrSurahGroup === "balanced"
+    ? buildBalancedSurahChunks(mrSurahPool, mrSurahPages)
+    : [];
   let mrStepIdx = 0;
 
   const advanceMurajatDay = () => {
     if (!tracks.murajat) return { murajat_siparas: [], murajat_label: "" };
     if (mrMode === "surah") {
+      if (mrSurahGroup === "balanced" && mrBalancedChunks.length) {
+        const blk = mrBalancedChunks[mrStepIdx % mrBalancedChunks.length];
+        mrStepIdx++;
+        return {
+          murajat_siparas: [],
+          murajat_label: `${formatSurahChunkLabel(blk.surahs)} (~${blk.pages}p)`,
+        };
+      }
       const count = Math.min(mrSurahPace, mrSurahPool.length);
       const chunk = [];
       for (let i = 0; i < count; i++) {
@@ -2113,7 +2297,12 @@ function generatePlanDays({ year, month, tracks, settings, existingDays = null }
     jhCfg.to_surah ?? 78,
     jhCfg.surah_direction || "reverse"
   );
+  const jhSurahGroup = jhCfg.surah_group || "balanced";
+  const jhSurahPages = Number(jhCfg.surah_pages) || 3;
   const jhSurahPace = Math.max(1, Math.min(10, Number(jhCfg.surah_pace) || 1));
+  const jhBalancedChunks = jhCfg.mode === "surah" && jhSurahGroup === "balanced"
+    ? buildBalancedSurahChunks(jhSurahPool, jhSurahPages)
+    : [];
   let jhWorkDayIdx = 0;
   let jhRotCursor = 1;
   let jhSurahIdx = 0;
@@ -2121,6 +2310,15 @@ function generatePlanDays({ year, month, tracks, settings, existingDays = null }
   const advanceJuzulhaliDay = () => {
     if (!tracks.juzulhali) return { juzulhali_pages: null, juzulhali_label: "" };
     if (jhCfg.mode === "surah") {
+      if (jhSurahGroup === "balanced" && jhBalancedChunks.length) {
+        const blk = jhBalancedChunks[jhSurahIdx % jhBalancedChunks.length];
+        jhSurahIdx++;
+        jhWorkDayIdx++;
+        return {
+          juzulhali_pages: null,
+          juzulhali_label: `${formatSurahChunkLabel(blk.surahs)} (~${blk.pages}p)${jhSipSuffix}`,
+        };
+      }
       const count = Math.min(jhSurahPace, jhSurahPool.length);
       const chunk = [];
       for (let i = 0; i < count; i++) {
@@ -2312,6 +2510,8 @@ function applyPlannerSettingsToUI(settings) {
     p.mrSiparas = Array.isArray(settings.murajat.siparas) && settings.murajat.siparas.length
       ? settings.murajat.siparas
       : buildMurajatPool(settings.murajat.from || 30, settings.murajat.to || 28, p.mrDirection);
+    p.mrSurahGroup = settings.murajat.surah_group || (settings.murajat.surah_pace ? "fixed" : "balanced");
+    p.mrSurahPages = Number(settings.murajat.surah_pages) || 3;
     p.mrSurahPace = Number(settings.murajat.surah_pace) || 1;
     p.mrFromSurah = Number(settings.murajat.from_surah) || 114;
     p.mrToSurah = Number(settings.murajat.to_surah) || 78;
@@ -2327,6 +2527,12 @@ function applyPlannerSettingsToUI(settings) {
     $("mrPaceChips").querySelectorAll(".chip").forEach((c) => {
       c.classList.toggle("active", Number(c.dataset.mrPace) === p.mrPace);
     });
+    $("mrSurahGroupChips")?.querySelectorAll(".chip").forEach((c) => {
+      c.classList.toggle("active", c.dataset.mrSurahGroup === p.mrSurahGroup);
+    });
+    $("mrSurahPagesChips")?.querySelectorAll(".chip").forEach((c) => {
+      c.classList.toggle("active", Number(c.dataset.mrSurahPages) === p.mrSurahPages);
+    });
     $("mrSurahPaceChips")?.querySelectorAll(".chip").forEach((c) => {
       c.classList.toggle("active", Number(c.dataset.mrSurahPace) === p.mrSurahPace);
     });
@@ -2341,6 +2547,8 @@ function applyPlannerSettingsToUI(settings) {
     p.jhStartPages = Number(settings.juzulhali.start_pages) || 3;
     p.jhMaxCap = Number(settings.juzulhali.max_cap) || 10;
     p.jhGrowEvery = Number(settings.juzulhali.grow_every) || 2;
+    p.jhSurahGroup = settings.juzulhali.surah_group || (settings.juzulhali.surah_pace ? "fixed" : "balanced");
+    p.jhSurahPages = Number(settings.juzulhali.surah_pages) || 3;
     p.jhSurahPace = Number(settings.juzulhali.surah_pace) || 1;
     p.jhFromSurah = Number(settings.juzulhali.from_surah) || 114;
     p.jhToSurah = Number(settings.juzulhali.to_surah) || 78;
@@ -2357,6 +2565,12 @@ function applyPlannerSettingsToUI(settings) {
     if ($("planJhSurahDirection")) $("planJhSurahDirection").value = p.jhSurahDirection;
     $("jhModeChips").querySelectorAll(".chip").forEach((c) => {
       c.classList.toggle("active", c.dataset.jhMode === p.jhMode);
+    });
+    $("jhSurahGroupChips")?.querySelectorAll(".chip").forEach((c) => {
+      c.classList.toggle("active", c.dataset.jhSurahGroup === p.jhSurahGroup);
+    });
+    $("jhSurahPagesChips")?.querySelectorAll(".chip").forEach((c) => {
+      c.classList.toggle("active", Number(c.dataset.jhSurahPages) === p.jhSurahPages);
     });
     $("jhSurahPaceChips")?.querySelectorAll(".chip").forEach((c) => {
       c.classList.toggle("active", Number(c.dataset.jhSurahPace) === p.jhSurahPace);
