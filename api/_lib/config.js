@@ -253,6 +253,20 @@ export function getDefaultOffDays(primary, env = getMergedEnv()) {
   return isAfterSchool ? [0, 6] : [0]; // Sun (0) & Sat (6) off in After-School; Sun (0) off elsewhere
 }
 
+export function isMukhayyamProgram(primary, env = getMergedEnv()) {
+  const url = String(primary?.url || env.SUPABASE_URL || "").toLowerCase();
+  if (url.includes("zpumlchzlyqdlxbgugcn")) return true;
+  if (
+    url.includes("cvjbbhezzcjmwhckucpu") || // Inter-School
+    url.includes("plvqjblfupapsasopjej") || // After-School
+    url.includes("fgvqhccghotlaqoosyfs")    // Atfaal
+  ) {
+    return false;
+  }
+  const name = String(env.PROGRAM_NAME || primary?.label || "").toLowerCase();
+  return name.includes("mukhayyam");
+}
+
 export function getAppMeta() {
   const env = getMergedEnv();
   let primary = null;
@@ -267,6 +281,7 @@ export function getAppMeta() {
     program_name: normalizeProgramDisplayName(env.PROGRAM_NAME || primary?.label || "MSB Hifz"),
     program_color: (env.PROGRAM_COLOR || primary?.color || "#0E6B50").trim(),
     default_off_days: getDefaultOffDays(primary, env),
+    enable_mukhayyam_split: isMukhayyamProgram(primary, env),
   };
 }
 

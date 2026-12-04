@@ -46,6 +46,7 @@ const state = {
   quranMeta: null,
   activeStudent: null,
   activeTab: "tasmee", // 'tasmee' | 'takhteet'
+  mukhayyamGroup: "all", // 'all' | 'pre' | 'main' (used ONLY on Mukhayyam URL)
   dayData: null,
   // Local mutable sessions for instant <5ms taps
   murajatCards: [],
@@ -240,7 +241,9 @@ async function onAuthenticated() {
   state.students = bootData.students || [];
   state.surahs = bootData.surahs || [];
   state.today = bootData.today || state.today;
+  if (bootData.meta) state.meta = bootData.meta;
   state.quranMeta = qMeta;
+  state.mukhayyamGroup = state.meta?.enable_mukhayyam_split ? getSavedMukhayyamGroup() : "all";
 
   populateSurahDropdowns();
   populatePlannerMonthYear();
@@ -343,26 +346,111 @@ function upsertLocalStudent(st) {
   state.students.sort((a, b) => a.full_name.localeCompare(b.full_name));
 }
 
+const MUKHAYYAM_GROUP_KEY = "pv_mukhayyam_group";
+
+function getSavedMukhayyamGroup() {
+  try {
+    const v = localStorage.getItem(MUKHAYYAM_GROUP_KEY);
+    return v === "pre" || v === "main" || v === "all" ? v : "all";
+  } catch {
+    return "all";
+  }
+}
+
+function saveMukhayyamGroup(g) {
+  try {
+    localStorage.setItem(MUKHAYYAM_GROUP_KEY, g);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function getMukhayyamGroup(st) {
+  if (!state.meta?.enable_mukhayyam_split) return null;
+  const cls = String(st?.class_name || "").trim();
+  if (!cls) return null;
+  // Class 5 (e.g. "Class 5-A", "5A", "5-A") = Pre-Mukhayyam; Class 6-9 = Main Mukhayyam
+  if (/(?:^|\bclass\s*)5(?:\b|[-_\s]?[a-z]\b)/i.test(cls) || /^5[a-z]?$/i.test(cls)) {
+    return "pre";
+  }
+  return "main";
+}
+
+function getMukhayyamGroupLabel(group) {
+  if (group === "pre") return "Pre-Mukhayyam";
+  if (group === "main") return "Main Mukhayyam";
+  return "";
+}
+
+function getMukhayyamBadgeHtml(st) {
+  const g = getMukhayyamGroup(st);
+  if (g === "pre") return `<span class="badge badge-pre-mukh">Pre-Mukhayyam</span>`;
+  if (g === "main") return `<span class="badge badge-main-mukh">Main Mukhayyam</span>`;
+  return "";
+}
+
 function renderStudentPicker(query = "") {
+  const splitEnabled = Boolean(state.meta?.enable_mukhayyam_split);
+  const groupWrap = $("mukhayyamGroupWrap");
+
+  if (splitEnabled && groupWrap) {
+    let preCnt = 0;
+    let mainCnt = 0;
+    for (const s of state.students) {
+      const g = getMukhayyamGroup(s);
+      if (g === "pre") preCnt++;
+      else if (g === "main") mainCnt++;
+    }
+    const tabs = [
+      { id: "all", label: "All", cnt: state.students.length },
+      { id: "pre", label: "Pre-Mukhayyam", cnt: preCnt },
+      { id: "main", label: "Main Mukhayyam", cnt: mainCnt },
+    ];
+    groupWrap.classList.remove("hidden");
+    groupWrap.innerHTML = tabs
+      .map(
+        (t) => `
+          <button type="button" class="mukh-seg-btn${state.mukhayyamGroup === t.id ? " active" : ""}" data-mukh-group="${t.id}" role="tab" aria-selected="${state.mukhayyamGroup === t.id ? "true" : "false"}">
+            <span class="mukh-seg-lbl">${esc(t.label)}</span>
+            <span class="mukh-seg-cnt">${t.cnt}</span>
+          </button>`
+      )
+      .join("");
+  } else if (groupWrap) {
+    groupWrap.classList.add("hidden");
+    groupWrap.innerHTML = "";
+    state.mukhayyamGroup = "all";
+  }
+
+  const groupPool =
+    splitEnabled && state.mukhayyamGroup !== "all"
+      ? state.students.filter((s) => getMukhayyamGroup(s) === state.mukhayyamGroup)
+      : state.students;
+
   const rawQ = query.trim();
   const tokens = rawQ ? normSearch(rawQ).split(/\s+/).filter(Boolean) : [];
   const matches = tokens.length
-    ? state.students.filter((s) => {
-        const hay = normSearch(`${s.full_name} ${s.class_name || ""} ${s.its || ""}`);
+    ? groupPool.filter((s) => {
+        const gLabel = getMukhayyamGroupLabel(getMukhayyamGroup(s));
+        const hay = normSearch(`${s.full_name} ${s.class_name || ""} ${s.its || ""} ${gLabel}`);
         return tokens.every((t) => hay.includes(t));
       })
-    : state.students;
+    : groupPool;
 
   const limit = tokens.length ? 200 : 120;
   const shown = matches.slice(0, limit);
+  const scopeLabel =
+    splitEnabled && state.mukhayyamGroup !== "all"
+      ? ` ${getMukhayyamGroupLabel(state.mukhayyamGroup)}`
+      : "";
   $("studentCountNote").textContent =
     shown.length < matches.length
-      ? `Showing ${shown.length} of ${matches.length} students — type name, class, or ITS to narrow`
-      : `${matches.length} of ${state.students.length} students`;
+      ? `Showing ${shown.length} of ${matches.length}${scopeLabel} students — type name, class, or ITS to narrow`
+      : `${matches.length} of ${groupPool.length}${scopeLabel} students`;
 
-  // Recent chips
+  // Recent chips (filtered by active Mukhayyam division when selected)
   const recents = getRecentIds()
-    .map((id) => state.students.find((s) => s.id === id))
+    .map((id) => groupPool.find((s) => s.id === id))
     .filter(Boolean);
   if (recents.length && !rawQ) {
     $("recentStudentsWrap").classList.remove("hidden");
@@ -384,6 +472,7 @@ function renderStudentPicker(query = "") {
             <div style="min-width:0;">
               <div style="font-weight:700;color:var(--ink);">${esc(s.full_name)}</div>
               <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:3px;">
+                ${getMukhayyamBadgeHtml(s)}
                 ${s.class_name ? `<span class="badge badge-class">${esc(s.class_name)}</span>` : ""}
                 ${s.its ? `<span class="badge badge-its">ITS ${esc(s.its)}</span>` : ""}
                 ${!s.email ? `<span class="badge badge-unsent">No Email</span>` : ""}
@@ -393,13 +482,20 @@ function renderStudentPicker(query = "") {
           </button>`
         )
         .join("")
-    : `<div class="small muted" style="text-align:center;padding:18px 8px;">No student found for "${esc(rawQ)}". Tap <b>🔄</b> to refresh or <b>+ Add</b>.</div>`;
+    : `<div class="small muted" style="text-align:center;padding:18px 8px;">No student found${rawQ ? ` for "${esc(rawQ)}"` : ""}. Tap <b>🔄</b> to refresh or <b>+ Add</b>.</div>`;
 }
 
 $("studentSearch").addEventListener("input", (e) => renderStudentPicker(e.target.value));
 $("refreshStudentsBtn").addEventListener("click", () => refreshStudentsList({ silent: false }));
 
 document.addEventListener("click", (e) => {
+  const mukhBtn = e.target.closest("[data-mukh-group]");
+  if (mukhBtn) {
+    state.mukhayyamGroup = mukhBtn.dataset.mukhGroup;
+    saveMukhayyamGroup(state.mukhayyamGroup);
+    renderStudentPicker($("studentSearch")?.value || "");
+    return;
+  }
   const pickBtn = e.target.closest("[data-pick-id]");
   if (pickBtn) {
     const st = state.students.find((s) => s.id === pickBtn.dataset.pickId);
@@ -609,6 +705,7 @@ function renderActiveStudentMeta() {
   if (!student) return;
   $("activeStudentName").textContent = student.full_name;
   $("activeStudentMeta").innerHTML = [
+    getMukhayyamBadgeHtml(student),
     student.class_name ? `<span class="badge badge-class">${esc(student.class_name)}</span>` : "",
     student.its ? `<span class="badge badge-its">ITS ${esc(student.its)}</span>` : "",
     student.email
