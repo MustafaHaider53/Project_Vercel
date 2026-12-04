@@ -49,6 +49,61 @@ function esc(s) {
     .replace(/"/g, "&quot;");
 }
 
+function isPreMukhayyamClass(className) {
+  const cls = String(className || "").trim();
+  if (!cls) return false;
+  return /(?:^|\bclass\s*)5(?:\b|[-_\s]?[a-z]\b)/i.test(cls) || /^5[a-z]?$/i.test(cls);
+}
+
+// Virtual display grouping for Admin Portal: splits "main" DB into Pre-Mukhayyam (Class 5) & Main Mukhayyam (Class 6-9)
+// while keeping real r.source_id ("main") intact for all /api/admin/* calls (USR, Email, Backup).
+function getAdminGroupMeta(r) {
+  if (r.source_id === "main") {
+    if (isPreMukhayyamClass(r.class_name)) {
+      return { id: "main_pre", label: "Pre-Mukhayyam", short: "Pre-Mukh", color: "#0891b2" };
+    }
+    return { id: "main_mukh", label: "Main Mukhayyam", short: "Main Mukh", color: "#0E6B50" };
+  }
+  return {
+    id: r.source_id,
+    label: r.source_label || r.source_id,
+    short: r.source_short || r.source_label || r.source_id,
+    color: r.source_color || "#0E6B50",
+  };
+}
+
+function buildAdminGroups(sources, rows) {
+  const counts = new Map();
+  for (const r of rows || []) {
+    const g = getAdminGroupMeta(r);
+    counts.set(g.id, (counts.get(g.id) || 0) + 1);
+  }
+  const out = [];
+  for (const s of sources || []) {
+    if (s.id === "main") {
+      out.push({
+        id: "main_pre",
+        label: "Pre-Mukhayyam",
+        short: "Pre-Mukh",
+        color: "#0891b2",
+        ok: s.ok,
+        count: counts.get("main_pre") || 0,
+      });
+      out.push({
+        id: "main_mukh",
+        label: "Main Mukhayyam",
+        short: "Main Mukh",
+        color: "#0E6B50",
+        ok: s.ok,
+        count: counts.get("main_mukh") || 0,
+      });
+    } else {
+      out.push({ ...s, count: counts.has(s.id) ? counts.get(s.id) : (s.count || 0) });
+    }
+  }
+  return out;
+}
+
 function fmtPageDelta(val) {
   const n = Math.abs(Number(val) || 0);
   const s = Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, "");
@@ -219,8 +274,8 @@ async function loadJadeedPages(monthsCount = 3, forceRefresh = false) {
     }
 
     const totalSt = (data.rows || []).length;
-    const okCount = state.sources.filter((s) => s.ok).length;
-    $("directoryStatus").textContent = `${totalSt} students across ${okCount} school${okCount === 1 ? "" : "s"}`;
+    const progCount = buildAdminGroups(state.sources, data.rows || []).filter((s) => s.ok).length;
+    $("directoryStatus").textContent = `${totalSt} students across ${progCount} program${progCount === 1 ? "" : "s"}`;
 
     renderBackupModalButtons();
     state.jpLimit = 100;
@@ -232,10 +287,11 @@ async function loadJadeedPages(monthsCount = 3, forceRefresh = false) {
 
 function renderJpPills(payload) {
   const total = (payload.rows || []).length;
+  const groups = buildAdminGroups(payload.sources || [], payload.rows || []);
   const pills = [
     `<button class="pill${state.jpSourceFilter === "all" ? " active" : ""}" data-src="all">All <span class="cnt">(${total})</span></button>`,
   ];
-  for (const s of payload.sources || []) {
+  for (const s of groups) {
     pills.push(
       `<button class="pill${state.jpSourceFilter === s.id ? " active" : ""}" data-src="${esc(s.id)}" style="--pill-color:${esc(s.color)};border-color:${esc(s.color)}55;">
         <span class="dot" style="background:${esc(s.color)}"></span>
@@ -287,10 +343,11 @@ function renderJadeedPages(payload) {
   const tokens = q ? normSearch(q).split(/\s+/).filter(Boolean) : [];
 
   let baseFiltered = (payload.rows || []).filter((r) => {
-    if (state.jpSourceFilter !== "all" && r.source_id !== state.jpSourceFilter) return false;
+    const g = getAdminGroupMeta(r);
+    if (state.jpSourceFilter !== "all" && g.id !== state.jpSourceFilter) return false;
     if (state.jpTeacherFilter && !(r.teachers || []).includes(state.jpTeacherFilter) && r.latest_teacher !== state.jpTeacherFilter) return false;
     if (tokens.length) {
-      const hay = normSearch(`${r.full_name} ${r.its} ${r.class_name} ${r.latest_teacher} ${r.source_label}`);
+      const hay = normSearch(`${r.full_name} ${r.its} ${r.class_name} ${r.latest_teacher} ${g.label} ${g.short}`);
       if (!tokens.every((t) => hay.includes(t))) return false;
     }
     return true;
@@ -356,10 +413,11 @@ function renderJadeedPages(payload) {
   }
 
   // Banner summary KPIs
+  const jpGroups = buildAdminGroups(payload.sources || [], payload.rows || []);
   const srcLabel =
     state.jpSourceFilter === "all"
-      ? "All Schools"
-      : (payload.sources.find((s) => s.id === state.jpSourceFilter)?.label || state.jpSourceFilter);
+      ? "All Programs"
+      : (jpGroups.find((s) => s.id === state.jpSourceFilter)?.label || state.jpSourceFilter);
   const mRangeStr = months.length >= 2 ? `${months[0].short} – ${newest.short} ${newest.year}` : newest?.full || "";
   // Compute unique ITS within filtered view so leadership sees both enrollments & unique students
   const uniqFiltered = (() => {
@@ -434,12 +492,13 @@ function renderJadeedPages(payload) {
             })
             .join("");
 
+      const g = getAdminGroupMeta(r);
       return `<tr data-jpidx="${idx}">
         <td class="jp-rank">${idx + 1}</td>
         <td class="jp-st-cell">
           <span class="jp-st-name">${esc(r.full_name)}</span>
           <div class="jp-st-tags">
-            <span class="jp-school-tag" style="background:${esc(r.source_color)}">${esc(r.source_short || r.source_label)}</span>
+            <span class="jp-school-tag" style="background:${esc(g.color)}">${esc(g.short)}</span>
             ${r.class_name ? `<span class="class-tag">${esc(r.class_name)}</span>` : ""}
             ${r.latest_teacher ? `<span class="teacher-tag">👤 ${esc(r.latest_teacher.split(" ")[0])}</span>` : ""}
             <span class="jp-jadeed-tag${hasLatest ? "" : " none"}">${esc(latestTxt)}</span>
@@ -522,9 +581,10 @@ function renderRecent() {
   box.innerHTML = list
     .map((st, idx) => {
       const isAct = `${st.source_id}::${st.id}` === activeKey;
+      const g = getAdminGroupMeta(st);
       const shortName = st.full_name.split(" ").slice(0, 2).join(" ");
       return `<button class="recent-chip${isAct ? " active" : ""}" data-ridx="${idx}">
-        <span class="r-dot" style="background:${esc(st.source_color || "#0E6B50")}"></span>
+        <span class="r-dot" style="background:${esc(g.color || "#0E6B50")}"></span>
         <span>${esc(shortName)}</span>
       </button>`;
     })
@@ -539,10 +599,11 @@ function renderRecent() {
 
 function renderSourcePills() {
   const total = state.students.length;
+  const groups = buildAdminGroups(state.sources, state.students);
   const pills = [
     `<button class="pill${state.activeSourceFilter === "all" ? " active" : ""}" data-src="all">All <span class="cnt">(${total})</span></button>`,
   ];
-  for (const s of state.sources) {
+  for (const s of groups) {
     pills.push(
       `<button class="pill${state.activeSourceFilter === s.id ? " active" : ""}" data-src="${esc(s.id)}" style="--pill-color:${esc(s.color)};border-color:${esc(s.color)}55;">
         <span class="dot" style="background:${esc(s.color)}"></span>
@@ -569,8 +630,9 @@ function renderSearchResults() {
   const tokens = q.split(/\s+/).filter(Boolean);
   const matches = [];
   for (const st of state.students) {
-    if (state.activeSourceFilter !== "all" && st.source_id !== state.activeSourceFilter) continue;
-    const hay = `${st.full_name} ${st.its} ${st.class_name}`.toLowerCase();
+    const g = getAdminGroupMeta(st);
+    if (state.activeSourceFilter !== "all" && g.id !== state.activeSourceFilter) continue;
+    const hay = `${st.full_name} ${st.its} ${st.class_name} ${g.label} ${g.short}`.toLowerCase();
     if (tokens.every((t) => hay.includes(t))) {
       matches.push(st);
       if (matches.length >= 25) break;
@@ -584,8 +646,9 @@ function renderSearchResults() {
   }
 
   box.innerHTML = matches
-    .map(
-      (st, idx) => `
+    .map((st, idx) => {
+      const g = getAdminGroupMeta(st);
+      return `
       <div class="result-item" data-midx="${idx}">
         <div>
           <div class="res-name">${esc(st.full_name)}</div>
@@ -594,9 +657,9 @@ function renderSearchResults() {
             ${st.class_name ? `<span class="class-tag">${esc(st.class_name)}</span>` : ""}
           </div>
         </div>
-        <span class="school-badge" style="background:${esc(st.source_color)}">${esc(st.source_short || st.source_label)}</span>
-      </div>`
-    )
+        <span class="school-badge" style="background:${esc(g.color)}">${esc(g.short)}</span>
+      </div>`;
+    })
     .join("");
 
   box.querySelectorAll(".result-item").forEach((el) => {
@@ -663,8 +726,9 @@ async function selectStudent(st, forceRefresh = false, preferredMonthKey = null)
   } else {
     $("stClass").style.display = "none";
   }
-  $("stSchool").textContent = st.source_label || st.source_short;
-  $("stSchool").style.background = st.source_color || "#0E6B50";
+  const stGroup = getAdminGroupMeta(st);
+  $("stSchool").textContent = stGroup.label || stGroup.short;
+  $("stSchool").style.background = stGroup.color || "#0E6B50";
 
   const cacheKey = `${st.source_id}::${st.id}`;
   if (!forceRefresh && state.usrCache.has(cacheKey)) {
@@ -1092,9 +1156,10 @@ function getSearchFilteredEmailPool() {
   const q = $("emSearch").value.trim().toLowerCase();
   $("emClearBtn").classList.toggle("visible", q.length > 0);
   return (state.emData?.rows || []).filter((r) => {
-    if (state.emSourceFilter !== "all" && r.source_id !== state.emSourceFilter) return false;
+    const g = getAdminGroupMeta(r);
+    if (state.emSourceFilter !== "all" && g.id !== state.emSourceFilter) return false;
     if (q) {
-      const hay = `${r.full_name} ${r.class_name} ${(r.teachers || []).join(" ")} ${r.its || ""}`.toLowerCase();
+      const hay = `${r.full_name} ${r.class_name} ${(r.teachers || []).join(" ")} ${r.its || ""} ${g.label} ${g.short}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -1106,6 +1171,7 @@ function getFilteredEmailRows() {
 }
 
 function renderEmailRowHtml(r) {
+  const g = getAdminGroupMeta(r);
   const cls = classifyEmailRow(r);
   const statusBadge = cls.isAbsent
     ? `<span class="badge-absent">No Entry</span>`
@@ -1119,7 +1185,7 @@ function renderEmailRowHtml(r) {
         <div style="min-width:0;flex:1;">
           <button type="button" class="em-st-link" data-em-usr="${esc(r.source_id)}:${esc(r.id)}" title="Open Student USR">${esc(r.full_name)}</button>
           <div class="jp-st-tags">
-            <span class="jp-school-tag" style="background:${esc(r.source_color)}">${esc(r.source_short || r.source_label)}</span>
+            <span class="jp-school-tag" style="background:${esc(g.color)}">${esc(g.short)}</span>
             ${r.class_name ? `<span class="class-tag">${esc(r.class_name)}</span>` : ""}
             ${r.teachers?.length ? `<span class="teacher-tag">👤 ${esc(r.teachers.map((t) => t.split(" ")[0]).join(", "))}</span>` : ""}
             ${statusBadge}
@@ -1146,7 +1212,8 @@ function renderEmailLog() {
   if (!state.emData) return;
   const allRows = state.emData.rows || [];
   const sources = state.emData.sources || [];
-  const totalAll = sources.reduce((a, s) => a + (s.count || 0), 0);
+  const groups = buildAdminGroups(sources, allRows);
+  const totalAll = allRows.length;
 
   // Sync status dropdown & view toggle buttons
   if ($("emStatusFilter").value !== state.emStatusFilter) {
@@ -1157,7 +1224,7 @@ function renderEmailLog() {
 
   $("emSourcePills").innerHTML = [
     `<button class="pill${state.emSourceFilter === "all" ? " active" : ""}" data-emsrc="all">All <span class="cnt">(${totalAll})</span></button>`,
-    ...sources.map(
+    ...groups.map(
       (s) =>
         `<button class="pill${state.emSourceFilter === s.id ? " active" : ""}" data-emsrc="${esc(s.id)}" style="--pill-color:${esc(s.color)};border-color:${esc(s.color)}55;">
           <span class="dot" style="background:${esc(s.color)}"></span>
@@ -1174,15 +1241,16 @@ function renderEmailLog() {
     });
   });
 
-  // Upgrade #1: Per-School Missing Entries Summary Strip
+  // Upgrade #1: Per-Program Missing Entries Summary Strip (includes Pre-Mukh & Main Mukh split)
   const scWrap = $("emSchoolBreakdown");
-  if (sources.length > 0) {
+  if (groups.length > 0) {
     const bySchool = new Map();
-    for (const s of sources) {
+    for (const s of groups) {
       bySchool.set(s.id, { src: s, total: 0, working: 0, entered: 0, missing: 0, partial: 0 });
     }
     for (const r of allRows) {
-      const b = bySchool.get(r.source_id);
+      const g = getAdminGroupMeta(r);
+      const b = bySchool.get(g.id);
       if (!b) continue;
       b.total++;
       const c = classifyEmailRow(r);
@@ -1225,7 +1293,7 @@ function renderEmailLog() {
   }
 
   // Banner KPIs + Upgrade #2: 1-Tap Entry Status Quick Filter Chips
-  const pool = allRows.filter((r) => state.emSourceFilter === "all" || r.source_id === state.emSourceFilter);
+  const pool = allRows.filter((r) => state.emSourceFilter === "all" || getAdminGroupMeta(r).id === state.emSourceFilter);
   let presentCnt = 0;
   let absentCnt = 0;
   let partialCnt = 0;
@@ -1272,17 +1340,18 @@ function renderEmailLog() {
   $("sendAllUnsentBtn").disabled = state.batchRunning || sendable.length === 0;
 
   if (state.emViewMode === "class") {
-    // Upgrade #3: "By Class" Missing View (grouped by school + class, sorted worst-first)
+    // Upgrade #3: "By Class" Missing View (grouped by program + class, sorted worst-first)
     const groupsMap = new Map();
     for (const r of searchPool) {
+      const gm = getAdminGroupMeta(r);
       const clsName = r.class_name || "Unassigned";
-      const key = `${r.source_id}::${clsName}`;
+      const key = `${gm.id}::${clsName}`;
       if (!groupsMap.has(key)) {
         groupsMap.set(key, {
           key,
           source_id: r.source_id,
-          source_short: r.source_short || r.source_label,
-          source_color: r.source_color,
+          source_short: gm.short,
+          source_color: gm.color,
           class_name: clsName,
           all: [],
           matching: [],
