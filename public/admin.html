@@ -753,9 +753,163 @@
       white-space: nowrap;
     }
     .tk-chip.active { background: var(--emerald-dark); color: #fff; border-color: var(--emerald-dark); }
-    .tk-chip.chip-behind.active { background: #b91c1c; border-color: #b91c1c; color: #fff; }
-    .tk-chip.chip-on.active { background: #15803d; border-color: #15803d; color: #fff; }
+    .tk-chip.chip-behind.active, .tk-chip.chip-absent.active { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+    .tk-chip.chip-on.active, .tk-chip.chip-full.active { background: #15803d; border-color: #15803d; color: #fff; }
     .tk-chip.chip-ahead.active { background: #0369a1; border-color: #0369a1; color: #fff; }
+    .tk-chip.chip-zero.active, .tk-chip.chip-partial.active { background: #d97706; border-color: #d97706; color: #fff; }
+    .tk-chip.chip-unsent.active { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+
+    /* Daily & Email Tab: Per-School Missing Summary Grid + By Class Accordion */
+    .em-school-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+      padding: 9px 10px;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border);
+    }
+    @media (min-width: 640px) {
+      .em-school-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    .em-school-card {
+      text-align: left;
+      background: #fff;
+      border: 1.5px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 7px 9px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+      min-width: 0;
+    }
+    .em-school-card:active { transform: scale(0.99); }
+    .em-school-card.active {
+      border-color: var(--sc-color, var(--emerald));
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--sc-color, #0E6B50) 20%, transparent);
+      background: #f0fdf4;
+    }
+    .em-sc-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      margin-bottom: 3px;
+    }
+    .em-sc-name {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .em-sc-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
+    .em-sc-pct { font-size: 10.5px; font-weight: 800; color: var(--muted); flex-shrink: 0; }
+    .em-sc-nums {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 4px;
+      font-size: 10.5px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .em-sc-miss { font-weight: 800; color: #b91c1c; white-space: nowrap; }
+    .em-sc-miss.zero { color: #15803d; }
+    .em-sc-bar {
+      width: 100%;
+      height: 4px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 5px;
+    }
+    .em-sc-bar-fill { height: 100%; border-radius: 999px; transition: width 0.25s; }
+
+    .em-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .em-toolbar-info { font-size: 11px; font-weight: 700; color: var(--muted); }
+    .badge-partial { background: #fef3c7; color: #92400e; font-size: 9.5px; font-weight: 700; padding: 1.5px 6px; border-radius: 5px; }
+    .badge-full { background: #dcfce7; color: #166534; font-size: 9.5px; font-weight: 700; padding: 1.5px 6px; border-radius: 5px; }
+
+    .em-st-link {
+      background: none;
+      border: none;
+      padding: 0;
+      font: inherit;
+      font-weight: 700;
+      font-size: 12.5px;
+      color: var(--ink);
+      text-align: left;
+      cursor: pointer;
+    }
+    .em-st-link:hover { color: var(--emerald-dark); text-decoration: underline; }
+
+    /* By-Class Missing Group Cards */
+    .em-class-group { border-bottom: 1px solid #e2e8f0; background: #fff; }
+    .em-class-hdr {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 10px;
+      border: none;
+      background: #fff;
+      cursor: pointer;
+      font-family: inherit;
+      text-align: left;
+    }
+    .em-class-hdr:hover { background: #f8fafc; }
+    .em-class-hdr.open { background: #f0fdf4; border-bottom: 1px solid #e2e8f0; }
+    .em-class-left { min-width: 0; flex: 1; }
+    .em-class-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+    .em-class-meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 4px;
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+    .em-class-bar {
+      width: 100%;
+      height: 5px;
+      background: #fee2e2;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .em-class-bar-fill { height: 100%; background: var(--emerald); border-radius: 999px; }
+    .em-class-chev {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--muted);
+      flex-shrink: 0;
+      padding-left: 4px;
+    }
+    .em-class-children { background: #fafcfb; border-left: 3px solid var(--emerald); }
+    .em-class-children .em-row { padding-left: 10px; }
 
     .tk-badge {
       display: inline-flex;
@@ -861,7 +1015,7 @@
       <nav class="main-tabs" role="tablist" aria-label="Report views">
         <button class="main-tab active" id="tabBtnJpages" role="tab" aria-selected="true">📊 Jadeed Pages</button>
         <button class="main-tab" id="tabBtnUsr" role="tab" aria-selected="false">🔍 Student USR</button>
-        <button class="main-tab" id="tabBtnEmail" role="tab" aria-selected="false">✉️ Email Log</button>
+        <button class="main-tab" id="tabBtnEmail" role="tab" aria-selected="false">📋 Daily & Email</button>
       </nav>
     </div>
   </header>
@@ -979,16 +1133,18 @@
       </section>
     </div>
 
-    <!-- ==================== TAB 3: DAILY EMAIL & ACTIVITY LOG ==================== -->
+    <!-- ==================== TAB 3: DAILY ENTRIES & EMAIL LOG ==================== -->
     <div class="tab-panel" id="panelEmail">
       <section class="search-card">
         <div class="em-controls-grid">
           <input type="date" id="emDate" class="em-input" />
           <select id="emStatusFilter" class="em-input">
             <option value="all">All Students</option>
-            <option value="unsent">Unsent Only</option>
-            <option value="absent">Absent Only</option>
-            <option value="present">Present Only</option>
+            <option value="absent">🔴 No Entry (Absent)</option>
+            <option value="partial">🟡 Partial Entry</option>
+            <option value="full">✅ Full Entry</option>
+            <option value="unsent">✉️ Unsent Only</option>
+            <option value="present">Entered (Any)</option>
             <option value="sent">Sent Only</option>
             <option value="no_email">Missing Email</option>
           </select>
@@ -1006,12 +1162,24 @@
         <div class="student-banner">
           <div class="student-banner-top">
             <div>
-              <div class="st-name">Daily Email & Activity Log</div>
+              <div class="st-name">Daily Entries & Email Log</div>
               <div class="st-meta"><span id="emDateLabel">Today</span></div>
             </div>
             <button class="icon-btn" id="sendAllUnsentBtn" style="background:rgba(212,175,55,0.28);border-color:rgba(253,224,71,0.7);">⚡ Send All (0)</button>
           </div>
           <div class="jp-kpi-strip" id="emKpiStrip"></div>
+        </div>
+
+        <div id="emSchoolBreakdown" class="em-school-grid" style="display:none;"></div>
+
+        <div class="tk-filter-bar" id="emQuickChips"></div>
+
+        <div class="em-toolbar">
+          <span class="em-toolbar-info" id="emToolbarInfo">Loading…</span>
+          <div class="view-toggle" role="group" aria-label="Daily log grouping">
+            <button class="vt-btn active" id="emViewStudentsBtn" data-emview="students">Students</button>
+            <button class="vt-btn" id="emViewClassBtn" data-emview="class">By Class</button>
+          </div>
         </div>
 
         <div id="batchProgressWrap" style="display:none;padding:8px 10px;background:#f8fafc;border-bottom:1px solid var(--border);">
@@ -1041,6 +1209,6 @@
     </div>
   </div>
 
-  <script type="module" src="/admin.js?v=20261201b"></script>
+  <script type="module" src="/admin.js?v=20261204"></script>
 </body>
 </html>

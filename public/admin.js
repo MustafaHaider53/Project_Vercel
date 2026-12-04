@@ -7,6 +7,7 @@ const MONTH_SHORT = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct"
 const state = {
   activeTab: "jpages", // 'jpages' (default) | 'usr' | 'email'
   cameFromJpages: false,
+  drillBackTab: "jpages",
   jpScrollY: 0,
 
   sources: [],
@@ -32,6 +33,8 @@ const state = {
   emData: null,
   emSourceFilter: "all",
   emStatusFilter: "all",
+  emViewMode: "students", // 'students' | 'class'
+  emExpandedClasses: new Set(),
   emLimit: 100,
   batchRunning: false,
 };
@@ -129,6 +132,10 @@ function switchTab(tab, opts = {}) {
 
   if (!opts.keepDrillBack) state.cameFromJpages = false;
   $("drillBackWrap").classList.toggle("visible", tab === "usr" && state.cameFromJpages);
+  if (tab === "usr" && state.cameFromJpages) {
+    $("drillBackBtn").textContent =
+      state.drillBackTab === "email" ? "← Back to Daily & Email" : "← Back to Jadeed Pages";
+  }
   updatePrintVisibility();
 
   if (tab === "jpages") {
@@ -289,9 +296,11 @@ function renderJadeedPages(payload) {
     return true;
   });
 
-  // Render Macro Takhteet Pace Filter Chips whenever any student in view has a locked plan
+  // Render Quick Filter Chips: always include 0 Pages chip + Macro Takhteet Pace chips when plans exist
   const tkCounts = { behind: 0, on_target: 0, ahead: 0, has_plan: 0 };
+  let zeroPagesCount = 0;
   for (const r of baseFiltered) {
+    if ((r.total || 0) === 0) zeroPagesCount++;
     if (r.takhteet) {
       tkCounts.has_plan++;
       if (r.takhteet.status === "behind") tkCounts.behind++;
@@ -300,16 +309,24 @@ function renderJadeedPages(payload) {
     }
   }
   const tkBar = $("jpTakhteetFilterBar");
-  if (tkCounts.has_plan > 0) {
+  if (tkCounts.has_plan === 0 && !["all", "zero_pages"].includes(state.jpTakhteetFilter)) {
+    state.jpTakhteetFilter = "all";
+  }
+  if (baseFiltered.length > 0) {
     const chips = [
       { id: "all", cls: "", label: `All (${baseFiltered.length})` },
-      { id: "behind", cls: "chip-behind", label: `🔴 Behind (${tkCounts.behind})` },
-      { id: "on_target", cls: "chip-on", label: `✅ On Target (${tkCounts.on_target})` },
-      { id: "ahead", cls: "chip-ahead", label: `🚀 Ahead (${tkCounts.ahead})` },
-      { id: "has_plan", cls: "", label: `🎯 Has Plan (${tkCounts.has_plan})` },
+      { id: "zero_pages", cls: "chip-zero", label: `⚠️ 0 Pages (${zeroPagesCount})` },
     ];
+    if (tkCounts.has_plan > 0) {
+      chips.push(
+        { id: "behind", cls: "chip-behind", label: `🔴 Behind (${tkCounts.behind})` },
+        { id: "on_target", cls: "chip-on", label: `✅ On Target (${tkCounts.on_target})` },
+        { id: "ahead", cls: "chip-ahead", label: `🚀 Ahead (${tkCounts.ahead})` },
+        { id: "has_plan", cls: "", label: `🎯 Has Plan (${tkCounts.has_plan})` }
+      );
+    }
     tkBar.innerHTML =
-      `<span style="font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;">Takhteet:</span>` +
+      `<span style="font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;">Filter:</span>` +
       chips
         .map(
           (c) =>
@@ -323,6 +340,7 @@ function renderJadeedPages(payload) {
 
   let filtered = baseFiltered.filter((r) => {
     if (state.jpTakhteetFilter === "all") return true;
+    if (state.jpTakhteetFilter === "zero_pages") return (r.total || 0) === 0;
     if (state.jpTakhteetFilter === "has_plan") return Boolean(r.takhteet);
     return r.takhteet?.status === state.jpTakhteetFilter;
   });
@@ -1023,7 +1041,29 @@ function renderCurrentMonth() {
     </div>`;
 }
 
-/* ==================== TAB 3: DAILY EMAIL & ACTIVITY LOG ==================== */
+/* ==================== TAB 3: DAILY ENTRIES & EMAIL LOG ==================== */
+function classifyEmailRow(r) {
+  const isOff = Boolean(r.is_off_day);
+  const isAbsent = Boolean(r.is_absent);
+  const hasAllCore = Boolean(r.has_murajat && r.has_juzulhali && (r.has_jadeed || r.has_no_jadeed));
+  const isFull = !isAbsent && !isOff && hasAllCore;
+  const isPartial = !isAbsent && !isOff && !hasAllCore;
+  return { isOff, isAbsent, isFull, isPartial };
+}
+
+function matchesEmailStatus(r, status) {
+  if (status === "all") return true;
+  const cls = classifyEmailRow(r);
+  if (status === "unsent") return !r.sent && !cls.isOff;
+  if (status === "sent") return Boolean(r.sent);
+  if (status === "absent") return cls.isAbsent;
+  if (status === "partial") return cls.isPartial;
+  if (status === "full") return cls.isFull;
+  if (status === "present") return !cls.isAbsent && !cls.isOff;
+  if (status === "no_email") return !r.email;
+  return true;
+}
+
 async function loadEmailLog() {
   const qs = state.emDate ? `?date=${encodeURIComponent(state.emDate)}` : "";
   $("emBody").innerHTML = `<div class="loading-box"><div class="spinner"></div>Loading daily email & activity status...</div>`;
@@ -1033,6 +1073,7 @@ async function loadEmailLog() {
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     state.emData = data;
     state.emDate = data.date;
+    state.emExpandedClasses.clear();
     $("emDate").value = data.date;
     $("emDateLabel").textContent = `Date: ${data.date}`;
     if (data.warnings?.length) {
@@ -1047,28 +1088,72 @@ async function loadEmailLog() {
   }
 }
 
-function getFilteredEmailRows() {
+function getSearchFilteredEmailPool() {
   const q = $("emSearch").value.trim().toLowerCase();
   $("emClearBtn").classList.toggle("visible", q.length > 0);
   return (state.emData?.rows || []).filter((r) => {
     if (state.emSourceFilter !== "all" && r.source_id !== state.emSourceFilter) return false;
-    if (state.emStatusFilter === "unsent" && r.sent) return false;
-    if (state.emStatusFilter === "sent" && !r.sent) return false;
-    if (state.emStatusFilter === "absent" && !r.is_absent) return false;
-    if (state.emStatusFilter === "present" && (r.is_absent || r.is_off_day)) return false;
-    if (state.emStatusFilter === "no_email" && r.email) return false;
     if (q) {
-      const hay = `${r.full_name} ${r.class_name} ${(r.teachers || []).join(" ")}`.toLowerCase();
+      const hay = `${r.full_name} ${r.class_name} ${(r.teachers || []).join(" ")} ${r.its || ""}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
 }
 
+function getFilteredEmailRows() {
+  return getSearchFilteredEmailPool().filter((r) => matchesEmailStatus(r, state.emStatusFilter));
+}
+
+function renderEmailRowHtml(r) {
+  const cls = classifyEmailRow(r);
+  const statusBadge = cls.isAbsent
+    ? `<span class="badge-absent">No Entry</span>`
+    : cls.isOff
+      ? `<span class="pg-tag">Off</span>`
+      : cls.isPartial
+        ? `<span class="badge-partial">Partial</span>`
+        : `<span class="badge-full">Full</span>`;
+  return `
+      <div class="em-row">
+        <div style="min-width:0;flex:1;">
+          <button type="button" class="em-st-link" data-em-usr="${esc(r.source_id)}:${esc(r.id)}" title="Open Student USR">${esc(r.full_name)}</button>
+          <div class="jp-st-tags">
+            <span class="jp-school-tag" style="background:${esc(r.source_color)}">${esc(r.source_short || r.source_label)}</span>
+            ${r.class_name ? `<span class="class-tag">${esc(r.class_name)}</span>` : ""}
+            ${r.teachers?.length ? `<span class="teacher-tag">👤 ${esc(r.teachers.map((t) => t.split(" ")[0]).join(", "))}</span>` : ""}
+            ${statusBadge}
+          </div>
+          <div class="act-pills">
+            <span class="act-pill ${r.has_murajat ? "yes" : "no"}">Mr ${r.has_murajat ? "✓" : "–"}</span>
+            <span class="act-pill ${r.has_juzulhali ? "yes" : "no"}">Jz ${r.has_juzulhali ? "✓" : "–"}</span>
+            <span class="act-pill ${r.has_jadeed || r.has_no_jadeed ? "yes" : "no"}">Jd ${r.has_jadeed ? "✓" : r.has_no_jadeed ? "No" : "–"}</span>
+            <span class="act-pill ${r.has_hw ? "yes" : "no"}">HW ${r.has_hw ? "✓" : "–"}</span>
+          </div>
+        </div>
+        <div style="text-align:right;flex-shrink:0;">
+          <div style="margin-bottom:4px;">${r.sent ? `<span class="badge-sent">✓ Sent</span>` : `<span class="badge-unsent">Unsent</span>`}</div>
+          ${
+            r.email
+              ? `<button class="em-btn ${r.sent ? "em-btn-subtle" : "em-btn-primary"}" data-em-send="${esc(r.source_id)}:${esc(r.id)}">${r.sent ? "Resend" : "✉️ Send"}</button>`
+              : `<span style="font-size:10.5px;color:var(--muted);">No email</span>`
+          }
+        </div>
+      </div>`;
+}
+
 function renderEmailLog() {
   if (!state.emData) return;
+  const allRows = state.emData.rows || [];
   const sources = state.emData.sources || [];
   const totalAll = sources.reduce((a, s) => a + (s.count || 0), 0);
+
+  // Sync status dropdown & view toggle buttons
+  if ($("emStatusFilter").value !== state.emStatusFilter) {
+    $("emStatusFilter").value = state.emStatusFilter;
+  }
+  $("emViewStudentsBtn").classList.toggle("active", state.emViewMode === "students");
+  $("emViewClassBtn").classList.toggle("active", state.emViewMode === "class");
 
   $("emSourcePills").innerHTML = [
     `<button class="pill${state.emSourceFilter === "all" ? " active" : ""}" data-emsrc="all">All <span class="cnt">(${totalAll})</span></button>`,
@@ -1084,26 +1169,215 @@ function renderEmailLog() {
   $("emSourcePills").querySelectorAll(".pill").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.emSourceFilter = btn.dataset.emsrc;
+      state.emLimit = 100;
       renderEmailLog();
     });
   });
 
-  const pool = (state.emData.rows || []).filter((r) => state.emSourceFilter === "all" || r.source_id === state.emSourceFilter);
-  const presentCnt = pool.filter((r) => !r.is_absent && !r.is_off_day).length;
-  const absentCnt = pool.filter((r) => r.is_absent).length;
-  const sentCnt = pool.filter((r) => r.sent).length;
+  // Upgrade #1: Per-School Missing Entries Summary Strip
+  const scWrap = $("emSchoolBreakdown");
+  if (sources.length > 0) {
+    const bySchool = new Map();
+    for (const s of sources) {
+      bySchool.set(s.id, { src: s, total: 0, working: 0, entered: 0, missing: 0, partial: 0 });
+    }
+    for (const r of allRows) {
+      const b = bySchool.get(r.source_id);
+      if (!b) continue;
+      b.total++;
+      const c = classifyEmailRow(r);
+      if (!c.isOff) b.working++;
+      if (c.isAbsent) b.missing++;
+      else if (!c.isOff) {
+        b.entered++;
+        if (c.isPartial) b.partial++;
+      }
+    }
+    scWrap.style.display = "grid";
+    scWrap.innerHTML = Array.from(bySchool.values())
+      .map((b) => {
+        const isAllOff = b.total > 0 && b.working === 0;
+        const pct = b.working > 0 ? Math.round((b.entered / b.working) * 100) : 0;
+        const isActive = state.emSourceFilter === b.src.id;
+        const missTxt = isAllOff
+          ? `<span class="em-sc-miss zero">Off Day</span>`
+          : b.missing === 0
+            ? `<span class="em-sc-miss zero">0 missing ✓</span>`
+            : `<span class="em-sc-miss">${b.missing} missing</span>`;
+        return `
+          <button type="button" class="em-school-card${isActive ? " active" : ""}" data-em-sc-card="${esc(b.src.id)}" style="--sc-color:${esc(b.src.color)};">
+            <div class="em-sc-top">
+              <span class="em-sc-name"><span class="em-sc-dot" style="background:${esc(b.src.color)};"></span>${esc(b.src.short || b.src.label)}</span>
+              <span class="em-sc-pct">${isAllOff ? "Off" : `${pct}%`}</span>
+            </div>
+            <div class="em-sc-nums">
+              <span>${b.entered}/${b.working || b.total}</span>
+              ${missTxt}
+            </div>
+            <div class="em-sc-bar">
+              <div class="em-sc-bar-fill" style="width:${isAllOff ? 0 : pct}%;background:${esc(b.src.color)};"></div>
+            </div>
+          </button>`;
+      })
+      .join("");
+  } else {
+    scWrap.style.display = "none";
+  }
+
+  // Banner KPIs + Upgrade #2: 1-Tap Entry Status Quick Filter Chips
+  const pool = allRows.filter((r) => state.emSourceFilter === "all" || r.source_id === state.emSourceFilter);
+  let presentCnt = 0;
+  let absentCnt = 0;
+  let partialCnt = 0;
+  let fullCnt = 0;
+  let unsentCnt = 0;
+  let sentCnt = 0;
+  for (const r of pool) {
+    const c = classifyEmailRow(r);
+    if (c.isAbsent) absentCnt++;
+    else if (!c.isOff) {
+      presentCnt++;
+      if (c.isFull) fullCnt++;
+      else partialCnt++;
+    }
+    if (r.sent) sentCnt++;
+    else if (!c.isOff) unsentCnt++;
+  }
 
   $("emKpiStrip").innerHTML = `
     <div class="jp-kpi"><div class="kpi-lbl">Total</div><div class="kpi-val">${pool.length}</div></div>
-    <div class="jp-kpi"><div class="kpi-lbl">Present</div><div class="kpi-val">${presentCnt}</div></div>
-    <div class="jp-kpi"><div class="kpi-lbl">Absent</div><div class="kpi-val" style="color:#fecaca;">${absentCnt}</div></div>
+    <div class="jp-kpi"><div class="kpi-lbl">Entered</div><div class="kpi-val">${presentCnt}</div></div>
+    <div class="jp-kpi"><div class="kpi-lbl">No Entry</div><div class="kpi-val" style="color:#fecaca;">${absentCnt}</div></div>
     <div class="jp-kpi"><div class="kpi-lbl">Sent</div><div class="kpi-val">${sentCnt}</div></div>
   `;
 
-  const list = getFilteredEmailRows();
+  const quickChips = [
+    { id: "all", cls: "", label: `All (${pool.length})` },
+    { id: "absent", cls: "chip-absent", label: `🔴 No Entry (${absentCnt})` },
+    { id: "partial", cls: "chip-partial", label: `🟡 Partial (${partialCnt})` },
+    { id: "full", cls: "chip-full", label: `✅ Full (${fullCnt})` },
+    { id: "unsent", cls: "chip-unsent", label: `✉️ Unsent (${unsentCnt})` },
+  ];
+  $("emQuickChips").innerHTML = quickChips
+    .map(
+      (c) =>
+        `<button type="button" class="tk-chip ${c.cls}${state.emStatusFilter === c.id ? " active" : ""}" data-em-chip="${c.id}">${esc(c.label)}</button>`
+    )
+    .join("");
+
+  const searchPool = getSearchFilteredEmailPool();
+  const list = searchPool.filter((r) => matchesEmailStatus(r, state.emStatusFilter));
   const sendable = list.filter((r) => !r.sent && r.email && !r.is_off_day);
   $("sendAllUnsentBtn").textContent = `⚡ Send All (${sendable.length})`;
   $("sendAllUnsentBtn").disabled = state.batchRunning || sendable.length === 0;
+
+  if (state.emViewMode === "class") {
+    // Upgrade #3: "By Class" Missing View (grouped by school + class, sorted worst-first)
+    const groupsMap = new Map();
+    for (const r of searchPool) {
+      const clsName = r.class_name || "Unassigned";
+      const key = `${r.source_id}::${clsName}`;
+      if (!groupsMap.has(key)) {
+        groupsMap.set(key, {
+          key,
+          source_id: r.source_id,
+          source_short: r.source_short || r.source_label,
+          source_color: r.source_color,
+          class_name: clsName,
+          all: [],
+          matching: [],
+          working: 0,
+          entered: 0,
+          missing: 0,
+          partial: 0,
+          unsent: 0,
+        });
+      }
+      const g = groupsMap.get(key);
+      g.all.push(r);
+      const c = classifyEmailRow(r);
+      if (!c.isOff) g.working++;
+      if (c.isAbsent) g.missing++;
+      else if (!c.isOff) {
+        g.entered++;
+        if (c.isPartial) g.partial++;
+      }
+      if (!r.sent && !c.isOff) g.unsent++;
+      if (matchesEmailStatus(r, state.emStatusFilter)) g.matching.push(r);
+    }
+
+    const groups = Array.from(groupsMap.values())
+      .filter((g) => g.matching.length > 0)
+      .sort((a, b) => {
+        const aPct = a.working ? a.missing / a.working : 0;
+        const bPct = b.working ? b.missing / b.working : 0;
+        return (
+          b.missing - a.missing ||
+          bPct - aPct ||
+          b.partial - a.partial ||
+          a.class_name.localeCompare(b.class_name, undefined, { numeric: true, sensitivity: "base" })
+        );
+      });
+
+    $("emToolbarInfo").textContent = `${groups.length} class${groups.length === 1 ? "" : "es"} · ${list.length} student${list.length === 1 ? "" : "s"}`;
+
+    if (!groups.length) {
+      $("emBody").innerHTML = `<div class="loading-box">No classes match this filter.</div>`;
+      return;
+    }
+
+    const statusRank = (r) => {
+      const c = classifyEmailRow(r);
+      if (c.isAbsent) return 0;
+      if (c.isPartial) return 1;
+      if (c.isFull) return 2;
+      return 3;
+    };
+
+    $("emBody").innerHTML = groups
+      .map((g) => {
+        const isOpen = state.emExpandedClasses.has(g.key);
+        const denom = g.working || g.all.length;
+        const missPct = denom ? Math.round((g.missing / denom) * 100) : 0;
+        const enteredPct = denom ? Math.round((g.entered / denom) * 100) : 0;
+        const rowsToShow = [...g.matching].sort(
+          (a, b) => statusRank(a) - statusRank(b) || a.full_name.localeCompare(b.full_name)
+        );
+        return `
+          <div class="em-class-group">
+            <button type="button" class="em-class-hdr${isOpen ? " open" : ""}" data-em-class-toggle="${esc(g.key)}">
+              <div class="em-class-left">
+                <div class="em-class-title">
+                  <span class="jp-school-tag" style="background:${esc(g.source_color)}">${esc(g.source_short)}</span>
+                  <span>${esc(g.class_name)}</span>
+                </div>
+                <div class="em-class-meta">
+                  ${
+                    g.missing > 0
+                      ? `<span class="badge-absent">${g.missing} / ${denom} missing (${missPct}%)</span>`
+                      : g.working === 0
+                        ? `<span class="pg-tag">Off Day (${g.all.length})</span>`
+                        : `<span class="badge-full">All ${denom} entered ✓</span>`
+                  }
+                  ${g.partial > 0 ? `<span class="badge-partial">${g.partial} partial</span>` : ""}
+                  ${g.unsent > 0 ? `<span class="badge-unsent">${g.unsent} unsent</span>` : ""}
+                  ${state.emStatusFilter !== "all" ? `<span style="color:var(--muted);">· ${g.matching.length} shown</span>` : ""}
+                </div>
+                <div class="em-class-bar">
+                  <div class="em-class-bar-fill" style="width:${enteredPct}%;"></div>
+                </div>
+              </div>
+              <span class="em-class-chev">${isOpen ? "▾" : "▸"}</span>
+            </button>
+            ${isOpen ? `<div class="em-class-children">${rowsToShow.map(renderEmailRowHtml).join("")}</div>` : ""}
+          </div>`;
+      })
+      .join("");
+    return;
+  }
+
+  // Default: Individual Students List
+  $("emToolbarInfo").textContent = `Showing ${Math.min(state.emLimit, list.length)} of ${list.length} student${list.length === 1 ? "" : "s"}`;
 
   if (!list.length) {
     $("emBody").innerHTML = `<div class="loading-box">No students match this filter.</div>`;
@@ -1114,36 +1388,7 @@ function renderEmailLog() {
   const emRem = list.length - emVisible.length;
 
   $("emBody").innerHTML =
-    emVisible
-      .map(
-        (r) => `
-      <div class="em-row">
-        <div style="min-width:0;flex:1;">
-          <div style="font-weight:700;font-size:12.5px;color:var(--ink);">${esc(r.full_name)}</div>
-          <div class="jp-st-tags">
-            <span class="jp-school-tag" style="background:${esc(r.source_color)}">${esc(r.source_short || r.source_label)}</span>
-            ${r.class_name ? `<span class="class-tag">${esc(r.class_name)}</span>` : ""}
-            ${r.teachers?.length ? `<span class="teacher-tag">👤 ${esc(r.teachers.map((t) => t.split(" ")[0]).join(", "))}</span>` : ""}
-            ${r.is_absent ? `<span class="badge-absent">Absent</span>` : r.is_off_day ? `<span class="pg-tag">Off</span>` : ""}
-          </div>
-          <div class="act-pills">
-            <span class="act-pill ${r.has_murajat ? "yes" : "no"}">Mr ${r.has_murajat ? "✓" : "–"}</span>
-            <span class="act-pill ${r.has_juzulhali ? "yes" : "no"}">Jz ${r.has_juzulhali ? "✓" : "–"}</span>
-            <span class="act-pill ${r.has_jadeed ? "yes" : "no"}">Jd ${r.has_jadeed ? "✓" : r.has_no_jadeed ? "No" : "–"}</span>
-            <span class="act-pill ${r.has_hw ? "yes" : "no"}">HW ${r.has_hw ? "✓" : "–"}</span>
-          </div>
-        </div>
-        <div style="text-align:right;flex-shrink:0;">
-          <div style="margin-bottom:4px;">${r.sent ? `<span class="badge-sent">✓ Sent</span>` : `<span class="badge-unsent">Unsent</span>`}</div>
-          ${
-            r.email
-              ? `<button class="em-btn ${r.sent ? "em-btn-subtle" : "em-btn-primary"}" data-em-send="${esc(r.source_id)}:${esc(r.id)}">${r.sent ? "Resend" : "✉️ Send"}</button>`
-              : `<span style="font-size:10.5px;color:var(--muted);">No email</span>`
-          }
-        </div>
-      </div>`
-      )
-      .join("") +
+    emVisible.map(renderEmailRowHtml).join("") +
     (emRem > 0
       ? `<div class="load-more-bar">
           <button type="button" class="load-more-btn" id="emLoadMoreBtn">Load More (+${Math.min(150, emRem)} of ${emRem} remaining)</button>
@@ -1164,7 +1409,9 @@ function renderBackupModalButtons() {
 $("tabBtnJpages").addEventListener("click", () => switchTab("jpages"));
 $("tabBtnUsr").addEventListener("click", () => switchTab("usr"));
 $("tabBtnEmail").addEventListener("click", () => switchTab("email"));
-$("drillBackBtn").addEventListener("click", () => switchTab("jpages", { restoreScroll: true }));
+$("drillBackBtn").addEventListener("click", () =>
+  switchTab(state.drillBackTab || "jpages", { restoreScroll: state.drillBackTab !== "email" })
+);
 
 $("printBtn").addEventListener("click", () => window.print());
 $("refreshBtn").addEventListener("click", () => {
@@ -1255,6 +1502,7 @@ $("jpBody").addEventListener("click", (e) => {
       state.jpYear && state.jpMonth
         ? `${state.jpYear}-${String(state.jpMonth).padStart(2, "0")}`
         : null;
+    state.drillBackTab = "jpages";
     state.cameFromJpages = true;
     switchTab("usr", { keepDrillBack: true });
     selectStudent(
@@ -1307,6 +1555,28 @@ $("btnModeFull").classList.toggle("active", state.viewMode === "full");
 
 $("emDate").addEventListener("change", () => { state.emDate = $("emDate").value; state.emLimit = 100; loadEmailLog(); });
 $("emStatusFilter").addEventListener("change", (e) => { state.emStatusFilter = e.target.value; state.emLimit = 100; renderEmailLog(); });
+$("emSchoolBreakdown").addEventListener("click", (e) => {
+  const card = e.target.closest("[data-em-sc-card]");
+  if (!card) return;
+  const scId = card.dataset.emScCard;
+  state.emSourceFilter = state.emSourceFilter === scId ? "all" : scId;
+  state.emLimit = 100;
+  renderEmailLog();
+});
+$("emQuickChips").addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-em-chip]");
+  if (!chip) return;
+  state.emStatusFilter = chip.dataset.emChip;
+  $("emStatusFilter").value = state.emStatusFilter;
+  state.emLimit = 100;
+  renderEmailLog();
+});
+[$("emViewStudentsBtn"), $("emViewClassBtn")].forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.emViewMode = btn.dataset.emview;
+    renderEmailLog();
+  });
+});
 let emDebTimer = null;
 $("emSearch").addEventListener("input", () => {
   clearTimeout(emDebTimer);
@@ -1318,6 +1588,39 @@ document.addEventListener("click", async (e) => {
   if (e.target.closest("#emLoadMoreBtn")) {
     state.emLimit += 150;
     renderEmailLog();
+    return;
+  }
+  const classToggle = e.target.closest("[data-em-class-toggle]");
+  if (classToggle) {
+    const key = classToggle.dataset.emClassToggle;
+    if (state.emExpandedClasses.has(key)) state.emExpandedClasses.delete(key);
+    else state.emExpandedClasses.add(key);
+    renderEmailLog();
+    return;
+  }
+  const usrLink = e.target.closest("[data-em-usr]");
+  if (usrLink) {
+    const [sourceId, studentId] = usrLink.dataset.emUsr.split(":");
+    const row = (state.emData?.rows || []).find((x) => x.id === studentId && x.source_id === sourceId);
+    if (!row) return;
+    const targetKey = state.emDate ? String(state.emDate).slice(0, 7) : null;
+    state.drillBackTab = "email";
+    state.cameFromJpages = true;
+    switchTab("usr", { keepDrillBack: true });
+    selectStudent(
+      {
+        id: row.id,
+        full_name: row.full_name,
+        its: row.its,
+        class_name: row.class_name,
+        source_id: row.source_id,
+        source_label: row.source_label,
+        source_short: row.source_short,
+        source_color: row.source_color,
+      },
+      false,
+      targetKey
+    );
     return;
   }
   const sendBtn = e.target.closest("[data-em-send]");
