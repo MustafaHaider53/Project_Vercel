@@ -1456,55 +1456,66 @@ document.addEventListener("click", (e) => {
 
 function checkClientForwardGuard() {
   const latest = state.dayData?.latest_jadeed;
+  const hasTodayJadeed = (state.dayData?.jadeed || []).length > 0;
   const alertEl = $("jdGuardAlert");
   const overrideWrap = $("jdAdminOverrideWrap");
   const isAdmin = state.user?.role === "admin";
 
-  if (!latest) {
+  if (!latest && !hasTodayJadeed) {
     alertEl.classList.add("hidden");
     overrideWrap.classList.add("hidden");
     $("saveJadeedBtn").disabled = false;
     return;
   }
 
-  const sNum = Number(state.jadeedWheel.surahNumber);
-  const ay = Number(state.jadeedWheel.ayahNumber);
-  const pg = Number(resolveClientMushafPage(sNum, ay));
-  const lS = Number(latest.surah_number);
-  const lP = Number(latest.page_number);
-  const lA = Number(latest.ayah_number);
-
-  const guard = state.dayData?.jadeed_guard || {};
-  const inferredNizam = guard.inferred_nizam || "unknown";
-  const completedSurahs = Array.isArray(guard.completed_surahs) ? guard.completed_surahs : [];
-  const partialMaxAyah = guard.partial_max_ayah || {};
-
   let blockReason = "";
-  if (sNum === lS) {
-    if (pg < lP || ay <= lA) {
-      blockReason = `🔒 Must move forward past ${latest.surah_name} Ayah ${lA} (P:${lP}).`;
+  if (hasTodayJadeed) {
+    blockReason =
+      "🔒 Jadeed has already been entered today. Double Jadeed entry is restricted — please contact Janab Mustafa Sabun (Admin) to rectify it.";
+  }
+
+  if (!blockReason && latest) {
+    const sNum = Number(state.jadeedWheel.surahNumber);
+    const ay = Number(state.jadeedWheel.ayahNumber);
+    const pg = Number(resolveClientMushafPage(sNum, ay));
+    const lS = Number(latest.surah_number);
+    const lP = Number(latest.page_number);
+    const lA = Number(latest.ayah_number);
+
+    const guard = state.dayData?.jadeed_guard || {};
+    const inferredNizam = guard.inferred_nizam || "unknown";
+    const completedSurahs = Array.isArray(guard.completed_surahs) ? guard.completed_surahs : [];
+    const partialMaxAyah = guard.partial_max_ayah || {};
+
+    if (sNum === lS) {
+      if (pg < lP || ay <= lA) {
+        blockReason = `🔒 Must move forward past ${latest.surah_name} Ayah ${lA} (P:${lP}).`;
+      }
+    } else if (lS === 1) {
+      // Al-Fatihah onboarding never blocks
+      blockReason = "";
+    } else if (completedSurahs.includes(sNum)) {
+      blockReason = `🔒 ${getSurahDisplayName(sNum)} (#${sNum}) was already completed earlier.`;
+    } else if (partialMaxAyah[String(sNum)] !== undefined) {
+      const prevMax = Number(partialMaxAyah[String(sNum)]) || 0;
+      if (ay <= prevMax) {
+        blockReason = `🔒 Cannot go backward in ${getSurahDisplayName(sNum)}: previously reached Ayah ${prevMax}.`;
+      }
+    } else if (lS >= 78 && lS <= 114 && sNum > lS && sNum <= 114) {
+      blockReason = `🔒 Backward Surah blocked in Sipara 30: student is already on ${latest.surah_name} (#${lS}).`;
+    } else if (lS >= 2 && lS <= 45 && sNum >= 2 && sNum < lS) {
+      blockReason = `🔒 Backward Surah blocked: student is already on ${latest.surah_name} (#${lS}).`;
+    } else if (lS >= 46 && lS <= 77) {
+      if (sNum >= 78 && sNum <= 114) {
+        blockReason = `🔒 Backward Surah blocked: cannot return to Sipara 30 from ${latest.surah_name} (#${lS}).`;
+      } else if (inferredNizam === "new" && sNum > lS && sNum <= 77) {
+        blockReason = `🔒 Backward Surah blocked (New Nizam): student is already on ${latest.surah_name} (#${lS}).`;
+      } else if (inferredNizam === "old" && sNum >= 2 && sNum < lS) {
+        blockReason = `🔒 Backward Surah blocked (Old Nizam): student is already on ${latest.surah_name} (#${lS}).`;
+      }
     }
-  } else if (lS === 1) {
-    // Al-Fatihah onboarding never blocks
-    blockReason = "";
-  } else if (completedSurahs.includes(sNum)) {
-    blockReason = `🔒 ${getSurahDisplayName(sNum)} (#${sNum}) was already completed earlier.`;
-  } else if (partialMaxAyah[String(sNum)] !== undefined) {
-    const prevMax = Number(partialMaxAyah[String(sNum)]) || 0;
-    if (ay <= prevMax) {
-      blockReason = `🔒 Cannot go backward in ${getSurahDisplayName(sNum)}: previously reached Ayah ${prevMax}.`;
-    }
-  } else if (lS >= 78 && lS <= 114 && sNum > lS && sNum <= 114) {
-    blockReason = `🔒 Backward Surah blocked in Sipara 30: student is already on ${latest.surah_name} (#${lS}).`;
-  } else if (lS >= 2 && lS <= 45 && sNum >= 2 && sNum < lS) {
-    blockReason = `🔒 Backward Surah blocked: student is already on ${latest.surah_name} (#${lS}).`;
-  } else if (lS >= 46 && lS <= 77) {
-    if (sNum >= 78 && sNum <= 114) {
-      blockReason = `🔒 Backward Surah blocked: cannot return to Sipara 30 from ${latest.surah_name} (#${lS}).`;
-    } else if (inferredNizam === "new" && sNum > lS && sNum <= 77) {
-      blockReason = `🔒 Backward Surah blocked (New Nizam): student is already on ${latest.surah_name} (#${lS}).`;
-    } else if (inferredNizam === "old" && sNum >= 2 && sNum < lS) {
-      blockReason = `🔒 Backward Surah blocked (Old Nizam): student is already on ${latest.surah_name} (#${lS}).`;
+    if (blockReason && !isAdmin) {
+      blockReason += " Contact Janab Mustafa Sabun (Admin) if a correction is needed.";
     }
   }
 
@@ -1575,8 +1586,12 @@ function renderJadeedSection() {
   setJadeedSelection(initSurah, initAyah, { instant: true });
   requestAnimationFrame(() => syncJadeedWheelScrolls(true));
 
-  // Today's logged entries (single-row delete!)
-  $("jdTodayList").innerHTML = (data.jadeed || [])
+  // Today's logged entries (only Admin can delete/rectify to prevent accidental overwrites)
+  const isAdmin = state.user?.role === "admin";
+  const todayJadeed = data.jadeed || [];
+  const hasTodayJadeed = todayJadeed.length > 0;
+
+  $("jdTodayList").innerHTML = todayJadeed
     .map(
       (j) => `
       <div class="jadeed-entry-item">
@@ -1584,10 +1599,43 @@ function renderJadeedSection() {
           <div style="font-weight:800;color:var(--emerald);">${esc(j.surah_name)} <span class="arabic" style="color:var(--muted);">(${esc(j.surah_ar)})</span></div>
           <div class="small muted">Page <b>${j.page_number}</b> · Ayah <b>${j.ayah_number}</b>${j.teacher_name ? ` · ${esc(j.teacher_name)}` : ""}</div>
         </div>
-        <button type="button" class="btn btn-danger-soft btn-sm" data-del-jadeed="${esc(j.id)}">🗑️</button>
+        ${
+          isAdmin
+            ? `<button type="button" class="btn btn-danger-soft btn-sm" data-del-jadeed="${esc(j.id)}" title="Admin: Delete entry">🗑️</button>`
+            : `<span class="badge badge-sent">✓ Logged</span>`
+        }
       </div>`
     )
     .join("");
+
+  // Strict 1-Jadeed-Per-Day Lock UI
+  const lockedEl = $("jdLockedBanner");
+  const formWrap = $("jdFormWrap");
+  if (hasTodayJadeed && !isAdmin) {
+    formWrap.classList.add("hidden");
+    lockedEl.innerHTML = `
+      <div class="alert-box alert-warn" style="margin-top:8px;">
+        <b>🔒 Jadeed Already Entered Today</b>
+        <div class="small" style="margin-top:3px;line-height:1.45;">
+          Double Jadeed entry is restricted. If any mistake or change is needed, please contact <b>Janab Mustafa Sabun (Admin)</b> to rectify it.
+        </div>
+      </div>`;
+    lockedEl.classList.remove("hidden");
+  } else if (hasTodayJadeed && isAdmin) {
+    formWrap.classList.remove("hidden");
+    lockedEl.innerHTML = `
+      <div class="alert-box alert-warn" style="margin-top:8px;">
+        <b>🛡️ Admin Mode: Jadeed Already Logged Today</b>
+        <div class="small" style="margin-top:3px;line-height:1.45;">
+          To rectify a wrong entry, tap <b>🗑️</b> above to delete it first and then save the correct Jadeed (or use <b>Admin Override</b> below).
+        </div>
+      </div>`;
+    lockedEl.classList.remove("hidden");
+  } else {
+    formWrap.classList.remove("hidden");
+    lockedEl.classList.add("hidden");
+    lockedEl.innerHTML = "";
+  }
 
   // No Jadeed Banner
   if (data.no_jadeed) {

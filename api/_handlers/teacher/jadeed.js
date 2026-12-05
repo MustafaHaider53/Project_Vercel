@@ -17,9 +17,15 @@ export default async function handler(req, res) {
   if (!session) return;
   const source = getPrimarySource();
 
-  // DELETE a single Jadeed entry by UUID (NEVER wipes other entries or triggers no_jadeed!)
+  // DELETE a single Jadeed entry by UUID — Admin only (Janab Mustafa Sabun) to prevent accidental deletions
   if (req.method === "DELETE") {
     try {
+      if (session.role !== "admin") {
+        return res.status(403).json({
+          error: "Only Admin (Janab Mustafa Sabun) can delete or rectify a logged Jadeed entry.",
+          code: "ADMIN_ONLY_DELETE",
+        });
+      }
       const id = String(req.query?.id || "").trim();
       if (!id) return res.status(400).json({ error: "Jadeed entry id is required." });
       await supabaseDelete(source, "jadeed_entries", { id });
@@ -51,6 +57,20 @@ export default async function handler(req, res) {
 
     // Action: mark No Jadeed today with reasons
     if (action === "no_jadeed") {
+      if (session.role !== "admin") {
+        const existingToday = await supabaseSelect(source, "jadeed_entries", {
+          select: "id",
+          student_id: `eq.${studentId}`,
+          activity_date: `eq.${activityDate}`,
+          limit: "1",
+        });
+        if (existingToday.length > 0) {
+          return res.status(409).json({
+            error: "Jadeed has already been entered today. Please contact Janab Mustafa Sabun (Admin) if any correction is needed.",
+            code: "DUPLICATE_TODAY_BLOCKED",
+          });
+        }
+      }
       const reasons = body.reasons && typeof body.reasons === "object" ? body.reasons : {};
       await supabaseUpsert(
         source,
@@ -110,6 +130,21 @@ export default async function handler(req, res) {
 
     const surahDb = surahRows[0];
     if (!surahDb) return res.status(400).json({ error: `Surah #${surahNumber} not found in database.` });
+
+    // Strict 1-Jadeed-Per-Day Lock: prevent double entries on the same day unless Admin explicitly overrides
+    const todayEntries = (historyEntries || []).filter(
+      (e) => String(e.activity_date || "") === activityDate
+    );
+    if (todayEntries.length > 0 && !(isAdmin && adminOverride)) {
+      const ex = todayEntries[todayEntries.length - 1];
+      const exObj = Array.isArray(ex.surahs) ? ex.surahs[0] : ex.surahs;
+      const exSurah = exObj?.name_en || `Surah #${ex.surah_id}`;
+      return res.status(409).json({
+        error: `Jadeed has already been entered today (${exSurah}, Page ${ex.page_number}, Ayah ${ex.ayah_number}). Double Jadeed entry is not allowed — please contact Janab Mustafa Sabun (Admin) to rectify it.`,
+        code: "DUPLICATE_TODAY_BLOCKED",
+        can_override: isAdmin,
+      });
+    }
 
     const check = validateForwardJadeed({
       newSurahNumber: surahNumber,
