@@ -22,7 +22,7 @@ export default async function handler(req, res) {
     try {
       if (session.role !== "admin") {
         return res.status(403).json({
-          error: "Only Admin (Janab Mustafa Sabun) can delete or rectify a logged Jadeed entry.",
+          error: "Only Admin — Janab Mustafa Sabun (0313-2525352) — can delete or rectify a logged Jadeed entry.",
           code: "ADMIN_ONLY_DELETE",
         });
       }
@@ -66,7 +66,7 @@ export default async function handler(req, res) {
         });
         if (existingToday.length > 0) {
           return res.status(409).json({
-            error: "Jadeed has already been entered today. Please contact Janab Mustafa Sabun (Admin) if any correction is needed.",
+            error: "Jadeed has already been entered today. Please contact Janab Mustafa Sabun (Admin) at 0313-2525352 if any correction is needed.",
             code: "DUPLICATE_TODAY_BLOCKED",
           });
         }
@@ -140,7 +140,7 @@ export default async function handler(req, res) {
       const exObj = Array.isArray(ex.surahs) ? ex.surahs[0] : ex.surahs;
       const exSurah = exObj?.name_en || `Surah #${ex.surah_id}`;
       return res.status(409).json({
-        error: `Jadeed has already been entered today (${exSurah}, Page ${ex.page_number}, Ayah ${ex.ayah_number}). Double Jadeed entry is not allowed — please contact Janab Mustafa Sabun (Admin) to rectify it.`,
+        error: `Jadeed has already been entered today (${exSurah}, Page ${ex.page_number}, Ayah ${ex.ayah_number}). Double Jadeed entry is not allowed — please contact Janab Mustafa Sabun (Admin) at 0313-2525352 to rectify it.`,
         code: "DUPLICATE_TODAY_BLOCKED",
         can_override: isAdmin,
       });

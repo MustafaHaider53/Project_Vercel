@@ -1486,7 +1486,7 @@ function checkClientForwardGuard() {
   let blockReason = "";
   if (hasTodayJadeed) {
     blockReason =
-      "🔒 Jadeed has already been entered today. Double Jadeed entry is restricted — please contact Janab Mustafa Sabun (Admin) to rectify it.";
+      "🔒 Jadeed has already been entered today. Double Jadeed entry is restricted — please contact Janab Mustafa Sabun (Admin) at 0313-2525352 to rectify it.";
   }
 
   if (!blockReason && latest) {
@@ -1530,7 +1530,7 @@ function checkClientForwardGuard() {
       }
     }
     if (blockReason && !isAdmin) {
-      blockReason += " Contact Janab Mustafa Sabun (Admin) if a correction is needed.";
+      blockReason += " Contact Janab Mustafa Sabun (Admin) at 0313-2525352 if a correction is needed.";
     }
   }
 
@@ -1628,11 +1628,24 @@ function renderJadeedSection() {
   const formWrap = $("jdFormWrap");
   if (hasTodayJadeed && !isAdmin) {
     formWrap.classList.add("hidden");
+    const stName = state.activeStudent?.full_name || "student";
+    const waText = encodeURIComponent(
+      `Salaam Janab Mustafa Sabun, please rectify today's Jadeed entry for ${stName}.`
+    );
     lockedEl.innerHTML = `
       <div class="alert-box alert-warn" style="margin-top:8px;">
         <b>🔒 Jadeed Already Entered Today</b>
         <div class="small" style="margin-top:3px;line-height:1.45;">
-          Double Jadeed entry is restricted. If any mistake or change is needed, please contact <b>Janab Mustafa Sabun (Admin)</b> to rectify it.
+          Double Jadeed entry is restricted. If any mistake or correction is needed, please contact Admin to rectify it:
+        </div>
+        <div class="admin-contact-card">
+          <div class="admin-contact-name">Janab Mustafa Sabun (Admin)</div>
+          <div class="admin-contact-num">0313-2525352</div>
+          <div class="admin-contact-actions">
+            <button type="button" class="admin-contact-btn copy" data-copy-phone="03132525352">📋 Copy Number</button>
+            <a class="admin-contact-btn wa" href="https://wa.me/923132525352?text=${waText}" target="_blank" rel="noopener">💬 WhatsApp</a>
+            <a class="admin-contact-btn call" href="tel:03132525352">📞 Call</a>
+          </div>
         </div>
       </div>`;
     lockedEl.classList.remove("hidden");
@@ -1685,6 +1698,44 @@ $("toggleNoJadeedBtn").addEventListener("click", () => {
 });
 
 document.addEventListener("click", async (e) => {
+  const copyBtn = e.target.closest("[data-copy-phone]");
+  if (copyBtn) {
+    const phone = copyBtn.dataset.copyPhone || "03132525352";
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(phone);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = phone;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        ok = true;
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
+      const prev = copyBtn.textContent;
+      copyBtn.textContent = "✓ Copied!";
+      showToast(`Copied ${phone} ✓`);
+      setTimeout(() => { copyBtn.textContent = prev; }, 1600);
+    } else {
+      showToast(`Admin number: ${phone}`);
+    }
+    return;
+  }
+
   const njChip = e.target.closest("[data-nj-reason]");
   if (njChip) {
     const k = njChip.dataset.njReason;

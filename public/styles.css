@@ -476,6 +476,55 @@ body {
   margin: 14px 0;
 }
 
+/* Admin Contact Card inside Locked Jadeed Banner (large selectable number + 1-tap Copy / Call / WhatsApp) */
+.admin-contact-card {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: #fff;
+  border: 1px solid #FCD34D;
+}
+.admin-contact-name {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.admin-contact-num {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: var(--emerald-dark);
+  margin-top: 2px;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.admin-contact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.admin-contact-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: #F8FAFC;
+  color: var(--ink);
+}
+.admin-contact-btn.copy { background: #ECFDF5; border-color: #6EE7B7; color: #065F46; }
+.admin-contact-btn.wa { background: #DCFCE7; border-color: #86EFAC; color: #166534; }
+.admin-contact-btn.call { background: #EFF6FF; border-color: #BFDBFE; color: #1E40AF; }
+
 /* Prev Homework Strip */
 .prev-hw-strip {
   margin-top: 8px;
