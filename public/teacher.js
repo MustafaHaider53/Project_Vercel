@@ -714,17 +714,32 @@ function renderActiveStudentMeta() {
   ].join("");
 }
 
-function renderHomeworkEmailStatus() {
+function renderHomeworkEmailStatus(errMsg = "") {
   const data = state.dayData;
   const st = state.activeStudent;
   if (!st) return;
-  if (data?.email_sent_today) {
-    $("hwEmailStatus").innerHTML = `<span class="badge badge-sent">✓ Daily Email Sent Today</span>${st.email ? ` <span class="muted">(${esc(st.email)})</span>` : ""} <button type="button" class="inline-link-btn" data-open-edit-student="email">✏️ Change</button>`;
-  } else if (st.email) {
-    $("hwEmailStatus").innerHTML = `Recipient: <b>${esc(st.email)}</b> <button type="button" class="inline-link-btn" data-open-edit-student="email">✏️ Change</button>`;
-  } else {
-    $("hwEmailStatus").innerHTML = `<span class="badge badge-unsent">No email on file</span> <button type="button" class="inline-link-btn" data-open-edit-student="email">+ Add Parent Email</button>`;
-  }
+
+  const sentBadge = data?.email_sent_today
+    ? `<span class="badge badge-sent" style="margin-bottom:4px;">✓ Daily Email Sent Today</span>`
+    : "";
+  const addrHtml = st.email
+    ? `<div class="hw-recipient-addr">${esc(st.email)}</div>`
+    : `<div style="margin-top:3px;"><span class="badge badge-unsent">No email on file</span></div>`;
+  const btnLbl = st.email ? "✏️ Edit Email" : "+ Add Email";
+  const errHtml = errMsg
+    ? `<div class="alert-box alert-error" style="word-break:break-word;margin-bottom:8px;">${esc(errMsg)}</div>`
+    : "";
+
+  $("hwEmailStatus").innerHTML = `
+    <div class="hw-recipient-box">
+      <div class="hw-recipient-info">
+        ${sentBadge}
+        <div class="hw-recipient-lbl">Parent Email</div>
+        ${addrHtml}
+      </div>
+      <button type="button" class="hw-edit-email-btn" data-open-edit-student="email">${btnLbl}</button>
+    </div>
+    ${errHtml}`;
 }
 
 // ============================================================================
@@ -1803,6 +1818,10 @@ $("saveHwOnlyBtn").addEventListener("click", async () => {
 });
 
 $("saveAndEmailBtn").addEventListener("click", async () => {
+  const st = state.activeStudent;
+  if (state.dayData?.email_sent_today && st?.email) {
+    if (!confirm(`Daily email was already sent today to ${st.email}. Send again?`)) return;
+  }
   const btn = $("saveAndEmailBtn");
   btn.disabled = true;
   btn.textContent = "Saving & Sending Email…";
@@ -1815,14 +1834,15 @@ $("saveAndEmailBtn").addEventListener("click", async () => {
         activity_date: state.today,
       }),
     });
-    $("hwEmailStatus").innerHTML = `<span class="badge badge-sent">✓ ${esc(res.message)}</span>`;
+    if (state.dayData) state.dayData.email_sent_today = true;
+    renderHomeworkEmailStatus();
     showToast(res.message);
   } catch (err) {
-    $("hwEmailStatus").innerHTML = `<div class="alert-box alert-error" style="word-break:break-word;">${esc(err.message)}</div>`;
+    renderHomeworkEmailStatus(err.message);
     showToast(err.message, "err");
   } finally {
     btn.disabled = false;
-    btn.textContent = "💾 Save & ✉️ Send Daily Email";
+    btn.textContent = "✉️ Save & Send Daily Email";
   }
 });
 

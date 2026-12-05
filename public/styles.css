@@ -426,6 +426,56 @@ body {
   font-family: inherit;
 }
 
+/* Homework Parent Email Recipient Box (generous tap target & clear separation from Send Email) */
+.hw-recipient-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: #FBF8F1;
+  border: 1.5px solid var(--border);
+  margin: 10px 0 12px;
+}
+.hw-recipient-info {
+  min-width: 0;
+  flex: 1;
+}
+.hw-recipient-lbl {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--muted);
+}
+.hw-recipient-addr {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  word-break: break-all;
+  margin-top: 2px;
+}
+.hw-edit-email-btn {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1.5px solid var(--emerald);
+  background: #fff;
+  color: var(--emerald);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.hw-edit-email-btn:active { transform: scale(0.97); }
+.hw-email-divider {
+  border-top: 1px dashed var(--border);
+  margin: 14px 0;
+}
+
 /* Prev Homework Strip */
 .prev-hw-strip {
   margin-top: 8px;
