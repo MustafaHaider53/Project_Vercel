@@ -1486,7 +1486,7 @@ function checkClientForwardGuard() {
   let blockReason = "";
   if (hasTodayJadeed) {
     blockReason =
-      "🔒 Jadeed has already been entered today. Double Jadeed entry is restricted — please contact Janab Mustafa Sabun (Admin) at 0313-2525352 to rectify it.";
+      "🔒 Jadeed has already been entered today. Double Jadeed entry is restricted — please contact Janab Mustafa Sabun at 0313-2525352 to rectify it.";
   }
 
   if (!blockReason && latest) {
@@ -1530,7 +1530,7 @@ function checkClientForwardGuard() {
       }
     }
     if (blockReason && !isAdmin) {
-      blockReason += " Contact Janab Mustafa Sabun (Admin) at 0313-2525352 if a correction is needed.";
+      blockReason += " Contact Janab Mustafa Sabun at 0313-2525352 if a correction is needed.";
     }
   }
 
@@ -1636,10 +1636,10 @@ function renderJadeedSection() {
       <div class="alert-box alert-warn" style="margin-top:8px;">
         <b>🔒 Jadeed Already Entered Today</b>
         <div class="small" style="margin-top:3px;line-height:1.45;">
-          Double Jadeed entry is restricted. If any mistake or correction is needed, please contact Admin to rectify it:
+          Double Jadeed entry is restricted. If any mistake or correction is needed, please contact:
         </div>
         <div class="admin-contact-card">
-          <div class="admin-contact-name">Janab Mustafa Sabun (Admin)</div>
+          <div class="admin-contact-name">Janab Mustafa Sabun</div>
           <div class="admin-contact-num">0313-2525352</div>
           <div class="admin-contact-actions">
             <button type="button" class="admin-contact-btn copy" data-copy-phone="03132525352">📋 Copy Number</button>
@@ -1731,7 +1731,7 @@ document.addEventListener("click", async (e) => {
       showToast(`Copied ${phone} ✓`);
       setTimeout(() => { copyBtn.textContent = prev; }, 1600);
     } else {
-      showToast(`Admin number: ${phone}`);
+      showToast(`Janab Mustafa Sabun: ${phone}`);
     }
     return;
   }
