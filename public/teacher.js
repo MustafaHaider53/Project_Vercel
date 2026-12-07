@@ -1471,12 +1471,11 @@ document.addEventListener("click", (e) => {
 
 function checkClientForwardGuard() {
   const latest = state.dayData?.latest_jadeed;
-  const hasTodayJadeed = (state.dayData?.jadeed || []).length > 0;
   const alertEl = $("jdGuardAlert");
   const overrideWrap = $("jdAdminOverrideWrap");
   const isAdmin = state.user?.role === "admin";
 
-  if (!latest && !hasTodayJadeed) {
+  if (!latest) {
     alertEl.classList.add("hidden");
     overrideWrap.classList.add("hidden");
     $("saveJadeedBtn").disabled = false;
@@ -1484,12 +1483,7 @@ function checkClientForwardGuard() {
   }
 
   let blockReason = "";
-  if (hasTodayJadeed) {
-    blockReason =
-      "🔒 Jadeed has already been entered today. Double Jadeed entry is restricted — please contact Janab Mustafa Sabun at 0313-2525352 to rectify it.";
-  }
-
-  if (!blockReason && latest) {
+  if (latest) {
     const sNum = Number(state.jadeedWheel.surahNumber);
     const ay = Number(state.jadeedWheel.ayahNumber);
     const pg = Number(resolveClientMushafPage(sNum, ay));
@@ -1547,7 +1541,9 @@ function checkClientForwardGuard() {
   } else {
     alertEl.classList.add("hidden");
     overrideWrap.classList.add("hidden");
-    $("jdAdminOverride").checked = false;
+    if (!state.jadeedAdminAddingAnother) {
+      $("jdAdminOverride").checked = false;
+    }
     $("saveJadeedBtn").disabled = false;
   }
 }
@@ -1623,7 +1619,9 @@ function renderJadeedSection() {
     )
     .join("");
 
-  // Strict 1-Jadeed-Per-Day Lock UI
+  // Strict 1-Jadeed-Per-Day Clean Saved UI (hides wheel after saving — no confusing error/admin banners)
+  state.jadeedAdminAddingAnother = false;
+  $("jdAdminOverride").checked = false;
   const lockedEl = $("jdLockedBanner");
   const formWrap = $("jdFormWrap");
   if (hasTodayJadeed && !isAdmin) {
@@ -1633,10 +1631,10 @@ function renderJadeedSection() {
       `Salaam Janab Mustafa Sabun, please rectify today's Jadeed entry for ${stName}.`
     );
     lockedEl.innerHTML = `
-      <div class="alert-box alert-warn" style="margin-top:8px;">
-        <b>🔒 Jadeed Already Entered Today</b>
-        <div class="small" style="margin-top:3px;line-height:1.45;">
-          Double Jadeed entry is restricted. If any mistake or correction is needed, please contact:
+      <div class="alert-box alert-ok" style="margin-top:8px;">
+        <b>✅ Jadeed Saved for Today</b>
+        <div class="small" style="margin-top:3px;line-height:1.45;color:var(--ink);">
+          Need to correct this entry? Please contact:
         </div>
         <div class="admin-contact-card">
           <div class="admin-contact-name">Janab Mustafa Sabun</div>
@@ -1650,13 +1648,14 @@ function renderJadeedSection() {
       </div>`;
     lockedEl.classList.remove("hidden");
   } else if (hasTodayJadeed && isAdmin) {
-    formWrap.classList.remove("hidden");
+    formWrap.classList.add("hidden");
     lockedEl.innerHTML = `
-      <div class="alert-box alert-warn" style="margin-top:8px;">
-        <b>🛡️ Admin Mode: Jadeed Already Logged Today</b>
-        <div class="small" style="margin-top:3px;line-height:1.45;">
-          To rectify a wrong entry, tap <b>🗑️</b> above to delete it first and then save the correct Jadeed (or use <b>Admin Override</b> below).
+      <div class="alert-box alert-ok" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <div>
+          <b>✅ Jadeed Saved for Today</b>
+          <div class="small" style="margin-top:2px;color:var(--ink);">To edit, tap <b>🗑️</b> above to delete and re-enter.</div>
         </div>
+        <button type="button" class="btn btn-subtle btn-sm" id="jdAdminAddAnotherBtn">+ Add Another</button>
       </div>`;
     lockedEl.classList.remove("hidden");
   } else {
@@ -1756,6 +1755,16 @@ document.addEventListener("click", async (e) => {
       setSaveBadge("jdSaveBadge", "err", "Error");
       showToast(err.message, "err");
     }
+    return;
+  }
+
+  if (e.target.closest("#jdAdminAddAnotherBtn")) {
+    state.jadeedAdminAddingAnother = true;
+    $("jdAdminOverride").checked = true;
+    $("jdLockedBanner").classList.add("hidden");
+    $("jdFormWrap").classList.remove("hidden");
+    checkClientForwardGuard();
+    requestAnimationFrame(() => syncJadeedWheelScrolls(true));
     return;
   }
 
