@@ -239,7 +239,7 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: "student_id, year, and month are required." });
       }
 
-      if (action === "lock") {
+      async function persistLockedPlan() {
         const tracks = {
           murajat: Boolean(body.tracks?.murajat),
           juzulhali: Boolean(body.tracks?.juzulhali),
@@ -278,7 +278,11 @@ export default async function handler(req, res) {
           ],
           { onConflict: "student_id,activity_date", returning: "minimal" }
         );
+        return planPayload;
+      }
 
+      if (action === "lock") {
+        const planPayload = await persistLockedPlan();
         return res.status(200).json({ ok: true, locked: true, plan: planPayload });
       }
 
@@ -306,7 +310,9 @@ export default async function handler(req, res) {
           subject: `Monthly Takhteet Plan — ${monthLabel} (${student.full_name})`,
           html,
         });
-        return res.status(200).json({ ok: true, to: student.email.trim() });
+        // Automatically lock & persist the Monthly Takhteet plan once emailed
+        const planPayload = await persistLockedPlan();
+        return res.status(200).json({ ok: true, to: student.email.trim(), locked: true, plan: planPayload });
       }
 
       return res.status(400).json({ error: "Unknown planner action." });

@@ -2913,8 +2913,14 @@ function renderPlannerUI() {
   $("planLockBadge").className = `save-badge ${p.locked ? "saved" : "idle"}`;
   $("planLockBadge").textContent = p.locked ? "🔒 Locked" : "Draft";
   $("planSettingsCard").classList.toggle("hidden", p.locked);
-  $("lockPlanBtn").classList.toggle("hidden", p.locked);
   $("unlockPlanBtn").classList.toggle("hidden", !p.locked);
+  const actionsGrid = $("planActionsGrid");
+  if (actionsGrid) actionsGrid.style.gridTemplateColumns = p.locked ? "1fr 1fr" : "1fr";
+  const emailBtn = $("emailPlanBtn");
+  if (emailBtn && !emailBtn.disabled) {
+    emailBtn.className = p.locked ? "btn btn-outline" : "btn btn-primary";
+    emailBtn.textContent = p.locked ? "✉️ Re-send Email" : "✉️ Email & Lock Plan";
+  }
 
   // 3-Track KPIs
   const mrActualDays = p.actuals?.murajat?.distinct_days || 0;
@@ -3092,35 +3098,6 @@ document.addEventListener("click", (e) => {
   }
 });
 
-$("lockPlanBtn").addEventListener("click", async () => {
-  const btn = $("lockPlanBtn");
-  btn.disabled = true;
-  try {
-    const settings = readPlannerSettingsFromUI();
-    await api("/api/teacher/planner", {
-      method: "POST",
-      body: JSON.stringify({
-        action: "lock",
-        student_id: state.activeStudent.id,
-        year: state.planner.year,
-        month: state.planner.month,
-        tracks: state.planner.tracks,
-        settings,
-        pace_mode: state.planner.paceMode,
-        pace_value: state.planner.paceValue,
-        days: state.planner.days,
-      }),
-    });
-    state.planner.locked = true;
-    renderPlannerUI();
-    showToast("Monthly Takhteet Locked ✓");
-  } catch (err) {
-    showToast(err.message, "err");
-  } finally {
-    btn.disabled = false;
-  }
-});
-
 $("unlockPlanBtn").addEventListener("click", async () => {
   const btn = $("unlockPlanBtn");
   btn.disabled = true;
@@ -3146,6 +3123,7 @@ $("emailPlanBtn").addEventListener("click", async () => {
   btn.disabled = true;
   btn.textContent = "Sending…";
   try {
+    const settings = readPlannerSettingsFromUI();
     const res = await api("/api/teacher/planner", {
       method: "POST",
       body: JSON.stringify({
@@ -3154,17 +3132,21 @@ $("emailPlanBtn").addEventListener("click", async () => {
         year: state.planner.year,
         month: state.planner.month,
         tracks: state.planner.tracks,
+        settings,
+        pace_mode: state.planner.paceMode,
+        pace_value: state.planner.paceValue,
         days: state.planner.days,
       }),
     });
-    showToast(`Plan emailed to ${res.to} ✓`);
+    state.planner.locked = true;
+    showToast(`Plan emailed & locked ✓ (${res.to})`);
   } catch (err) {
     errBox.textContent = err.message;
     errBox.classList.remove("hidden");
     showToast(err.message, "err");
   } finally {
     btn.disabled = false;
-    btn.textContent = "✉️ Email Plan";
+    renderPlannerUI();
   }
 });
 

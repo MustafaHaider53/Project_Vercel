@@ -523,12 +523,11 @@
           <button id="generatePlanBtn" class="btn btn-gold btn-block" type="button">⚡ Generate Month Plan</button>
         </div>
 
-        <!-- Action Bar: Lock / Unlock / Email / Print -->
+        <!-- Action Bar: Email (Auto-Locks Plan) / Unlock / Print -->
         <div class="card no-print">
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            <button id="lockPlanBtn" class="btn btn-primary" type="button">🔒 Lock Plan</button>
+          <div id="planActionsGrid" style="display:grid;grid-template-columns:1fr;gap:8px;">
             <button id="unlockPlanBtn" class="btn btn-danger-soft hidden" type="button">🔓 Unlock Plan</button>
-            <button id="emailPlanBtn" class="btn btn-outline" type="button">✉️ Email Plan</button>
+            <button id="emailPlanBtn" class="btn btn-primary" type="button">✉️ Email &amp; Lock Plan</button>
           </div>
           <button id="printPlanBtn" class="btn btn-subtle btn-block btn-sm" type="button" style="margin-top:8px;">🖨️ Print / Save PDF</button>
           <div id="planEmailErr" class="alert-box alert-error hidden" style="margin-top:8px;word-break:break-word;"></div>
@@ -619,7 +618,7 @@
     </div>
   </div>
 
-  <script type="module" src="/teacher.js?v=20261207a"></script>
+  <script type="module" src="/teacher.js?v=20261207b"></script>
 </body>
 </html>
 
