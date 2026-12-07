@@ -1379,6 +1379,141 @@ $("jdAyahWheel").addEventListener(
   { passive: true }
 );
 
+// Damped slow-scroll controller for Jadeed wheels (mobile touch + desktop trackpad/wheel)
+// Reduces sensitivity (~45% drag speed) and caps flick inertia to max ±3 rows so it never flies past.
+function attachDampedWheel(el, { getMaxIndex, onCommit }) {
+  const DRAG_DAMP = 0.45;
+  const DEADZONE_PX = 6;
+  const MAX_FLICK_ROWS = 3;
+
+  let dragging = false;
+  let moved = false;
+  let startY = 0;
+  let startTop = 0;
+  let lastY = 0;
+  let lastTs = 0;
+  let velocity = 0; // px/ms in damped scroll space
+  let snapRestoreTimer = null;
+
+  function clampIdx(idx) {
+    const maxIdx = Math.max(0, getMaxIndex());
+    return Math.max(0, Math.min(maxIdx, idx));
+  }
+
+  el.addEventListener(
+    "touchstart",
+    (e) => {
+      if (e.touches.length !== 1) return;
+      clearTimeout(snapRestoreTimer);
+      dragging = true;
+      moved = false;
+      startY = e.touches[0].clientY;
+      lastY = startY;
+      lastTs = performance.now();
+      startTop = el.scrollTop;
+      velocity = 0;
+      el.style.scrollSnapType = "none";
+    },
+    { passive: true }
+  );
+
+  el.addEventListener(
+    "touchmove",
+    (e) => {
+      if (!dragging || e.touches.length !== 1) return;
+      const curY = e.touches[0].clientY;
+      const dyTotal = startY - curY;
+      if (!moved && Math.abs(dyTotal) < DEADZONE_PX) return;
+      moved = true;
+      e.preventDefault();
+
+      const now = performance.now();
+      const dt = Math.max(8, now - lastTs);
+      const stepDelta = (lastY - curY) * DRAG_DAMP;
+      velocity = velocity * 0.55 + (stepDelta / dt) * 0.45;
+      lastY = curY;
+      lastTs = now;
+
+      const maxTop = Math.max(0, getMaxIndex()) * WHEEL_ITEM_H;
+      el.scrollTop = Math.max(0, Math.min(maxTop, startTop + dyTotal * DRAG_DAMP));
+    },
+    { passive: false }
+  );
+
+  function finishTouch() {
+    if (!dragging) return;
+    dragging = false;
+    if (!moved) {
+      el.style.scrollSnapType = "";
+      return;
+    }
+    const baseIdx = Math.round(el.scrollTop / WHEEL_ITEM_H);
+    const stale = performance.now() - lastTs > 90;
+    const flickRows = stale
+      ? 0
+      : Math.max(-MAX_FLICK_ROWS, Math.min(MAX_FLICK_ROWS, Math.round((velocity * 110) / WHEEL_ITEM_H)));
+    const targetIdx = clampIdx(baseIdx + flickRows);
+    el.scrollTo({ top: targetIdx * WHEEL_ITEM_H, behavior: "smooth" });
+    snapRestoreTimer = setTimeout(() => {
+      el.style.scrollSnapType = "";
+      if (onCommit) onCommit(targetIdx);
+    }, 220);
+  }
+
+  el.addEventListener("touchend", finishTouch, { passive: true });
+  el.addEventListener("touchcancel", finishTouch, { passive: true });
+
+  // Damped mouse wheel / trackpad (calm 1–2 row steps instead of hyper-sensitive jumps)
+  let wheelAccum = 0;
+  let wheelResetTimer = null;
+  let wheelCommitTimer = null;
+  el.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      let dy = e.deltaY;
+      if (e.deltaMode === 1) dy *= 24;
+      else if (e.deltaMode === 2) dy *= 120;
+
+      wheelAccum += dy * 0.36;
+      clearTimeout(wheelResetTimer);
+      wheelResetTimer = setTimeout(() => {
+        wheelAccum = 0;
+      }, 180);
+
+      if (Math.abs(wheelAccum) < WHEEL_ITEM_H) return;
+      const rawSteps = Math.trunc(wheelAccum / WHEEL_ITEM_H);
+      const steps = Math.max(-2, Math.min(2, rawSteps));
+      wheelAccum -= rawSteps * WHEEL_ITEM_H;
+
+      const curIdx = Math.round(el.scrollTop / WHEEL_ITEM_H);
+      const nextIdx = clampIdx(curIdx + steps);
+      el.scrollTo({ top: nextIdx * WHEEL_ITEM_H, behavior: "smooth" });
+      clearTimeout(wheelCommitTimer);
+      wheelCommitTimer = setTimeout(() => {
+        if (onCommit) onCommit(nextIdx);
+      }, 180);
+    },
+    { passive: false }
+  );
+}
+
+attachDampedWheel($("jdSurahWheel"), {
+  getMaxIndex: () => state.jadeedWheel.surahOrder.length - 1,
+  onCommit: () => commitSurahWheelFromScroll(),
+});
+
+attachDampedWheel($("jdAyahWheel"), {
+  getMaxIndex: () => state.jadeedWheel.ayahs.length - 1,
+  onCommit: (idx) => {
+    const pickedAyah = state.jadeedWheel.ayahs[idx];
+    if (pickedAyah !== undefined && pickedAyah !== state.jadeedWheel.ayahNumber) {
+      state.jadeedWheel.ayahNumber = pickedAyah;
+      updateJadeedWheelReadout();
+    }
+  },
+});
+
 // Tap any visible wheel row to smoothly snap it to center
 $("jdSurahWheel").addEventListener("click", (e) => {
   const item = e.target.closest("[data-wheel-surah]");

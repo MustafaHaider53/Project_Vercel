@@ -866,8 +866,7 @@ body {
   overflow-x: hidden;
   scroll-snap-type: y mandatory;
   overscroll-behavior-y: contain;
-  touch-action: pan-y;
-  -webkit-overflow-scrolling: touch;
+  touch-action: none;
   scrollbar-width: none;
   padding: 72px 0;
 }
@@ -876,7 +875,7 @@ body {
   height: 36px;
   line-height: 36px;
   scroll-snap-align: center;
-  scroll-snap-stop: normal;
+  scroll-snap-stop: always;
   display: flex;
   align-items: center;
   cursor: pointer;
