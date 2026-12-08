@@ -923,7 +923,7 @@ function renderMurajatCards() {
         <div style="${idx > 0 ? "margin-top:12px;padding-top:12px;border-top:1.5px dashed var(--border);" : ""}">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;">
             <span class="small muted" style="font-weight:700;">SIPARA ${state.murajatCards.length > 1 ? `#${idx + 1}` : ""}${isOtherSipara ? ` · <b style="color:var(--emerald);">Sipara ${card.sipara}</b>` : ""}</span>
-            ${card.session_id ? `<button type="button" class="btn btn-danger-soft btn-sm" data-del-mr="${idx}" style="min-height:28px;padding:2px 8px;font-size:11px;">🗑️ Remove</button>` : ""}
+            ${card.session_id || state.murajatCards.length > 1 ? `<button type="button" class="btn btn-danger-soft btn-sm" data-del-mr="${idx}" style="min-height:28px;padding:2px 8px;font-size:11px;">🗑️ Remove</button>` : ""}
           </div>
           <div class="pages-grid" style="margin-top:0;margin-bottom:8px;">
             ${quickSiparas.map((n) => `<button type="button" class="pill-btn ${card.sipara === n ? "active" : ""}" data-mr-sipara="${idx}:${n}">${n}</button>`).join("")}
@@ -962,8 +962,10 @@ function saveMurajatCard(idx) {
           activity_date: state.today,
         }),
       });
+      const wasUnsaved = !card.session_id;
       card.session_id = res.session.id;
       if (card.marks === null) card.marks = res.session.marks;
+      if (wasUnsaved) renderMurajatCards();
       setSaveBadge("mrSaveBadge", "saved", "✓ Saved");
     } catch (err) {
       setSaveBadge("mrSaveBadge", "err", "Save failed");
@@ -1033,8 +1035,10 @@ function saveJuzulhaliCard() {
           activity_date: state.today,
         }),
       });
+      const wasUnsaved = !card.session_id;
       card.session_id = res.session.id;
       if (card.marks === null) card.marks = res.session.marks;
+      if (wasUnsaved) renderJuzulhaliCard();
       setSaveBadge("jhSaveBadge", "saved", "✓ Saved");
     } catch (err) {
       setSaveBadge("jhSaveBadge", "err", "Save failed");
@@ -1068,12 +1072,13 @@ document.addEventListener("click", async (e) => {
     return;
   }
 
-  // Delete Murajat session
+  // Delete Murajat session (saved or unsaved extra Sipara card)
   const delMr = e.target.closest("[data-del-mr]");
   if (delMr) {
     const idx = Number(delMr.dataset.delMr);
     const card = state.murajatCards[idx];
-    if (card?.session_id) {
+    if (!card) return;
+    if (card.session_id) {
       try {
         await api(`/api/teacher/session?id=${encodeURIComponent(card.session_id)}`, { method: "DELETE" });
         if (state.murajatCards.length > 1) {
@@ -1084,11 +1089,16 @@ document.addEventListener("click", async (e) => {
           card.toggles = {};
         }
         renderMurajatCards();
-        setSaveBadge("mrSaveBadge", "idle", "Cleared");
+        const anySaved = state.murajatCards.some((c) => c.session_id);
+        setSaveBadge("mrSaveBadge", anySaved ? "saved" : "idle", anySaved ? "✓ Saved" : "Cleared");
         showToast("Murajat session removed");
       } catch (err) {
         showToast(err.message, "err");
       }
+    } else if (state.murajatCards.length > 1) {
+      state.murajatCards.splice(idx, 1);
+      renderMurajatCards();
+      showToast("Sipara removed");
     }
     return;
   }
