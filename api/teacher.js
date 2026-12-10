@@ -6,6 +6,7 @@ import jadeedHandler from "./_handlers/teacher/jadeed.js";
 import homeworkHandler from "./_handlers/teacher/homework.js";
 import plannerHandler from "./_handlers/teacher/planner.js";
 import sendEmailHandler from "./_handlers/teacher/send-email.js";
+import dayStatusHandler from "./_handlers/teacher/day-status.js";
 
 const ROUTES = {
   bootstrap: bootstrapHandler,
@@ -16,6 +17,7 @@ const ROUTES = {
   homework: homeworkHandler,
   planner: plannerHandler,
   "send-email": sendEmailHandler,
+  "day-status": dayStatusHandler,
 };
 
 export default async function handler(req, res) {

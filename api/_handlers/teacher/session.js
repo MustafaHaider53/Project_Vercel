@@ -10,6 +10,7 @@ import {
   logTeacherActivity,
 } from "../../_lib/supabase.js";
 import { SIPARA_TO_SURAH, SIMPLE_TAJWEED, SIMPLE_MAKHARIJ } from "../../_lib/quran.js";
+import { getSpecialDayStatus } from "../../_lib/attendance.js";
 
 const ALLOWED_MISTAKE_KEYS = new Set([
   ...SIMPLE_TAJWEED.map((t) => t.key),
@@ -50,6 +51,14 @@ export default async function handler(req, res) {
     }
     if (!Number.isFinite(pageNumber) || pageNumber < 1 || pageNumber > 30) {
       return res.status(400).json({ error: mode === "murajat" ? "Sipara must be 1–30." : "Pages must be 1–10." });
+    }
+
+    const dayStatus = await getSpecialDayStatus(source, studentId, activityDate);
+    if (dayStatus) {
+      return res.status(409).json({
+        error: `Student is marked ${dayStatus.label} today — entries are locked. Contact Janab Mustafa Sabun (0313-2525352) to undo.`,
+        code: "DAY_STATUS_LOCKED",
+      });
     }
 
     const surahId = mode === "murajat" ? SIPARA_TO_SURAH[pageNumber] || null : null;

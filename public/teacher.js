@@ -862,10 +862,151 @@ async function loadStudentDay() {
     $("hwJadeed").value = data.homework?.jadeed || "";
     renderHomeworkEmailStatus();
     setSaveBadge("hwSaveBadge", (data.homework?.murajat || data.homework?.juzulhali || data.homework?.jadeed) ? "saved" : "idle", (data.homework?.murajat || data.homework?.juzulhali || data.homework?.jadeed) ? "✓ Saved" : "Ready");
+
+    // Special Day Status (Holiday / Uzur) lock state
+    renderDayStatusUI();
   } catch (err) {
     showToast(err.message, "err");
   }
 }
+
+function renderDayStatusUI() {
+  const data = state.dayData;
+  const ds = data?.day_status || null;
+  const banner = $("dayStatusBanner");
+  const entryWrap = $("tasmeeEntryContent");
+  const footerWrap = $("dayStatusFooterWrap");
+  const isAdmin = state.user?.role === "admin";
+
+  if (ds) {
+    const isHol = ds.status === "holiday";
+    const title = isHol ? "🏖️ Marked Holiday Today" : "📝 Marked Uzur Today";
+    const stName = state.activeStudent?.full_name || "student";
+    const waText = encodeURIComponent(
+      `Salaam Janab Mustafa Sabun, please undo today's ${ds.label} mark for ${stName}.`
+    );
+    entryWrap.classList.add("hidden");
+    banner.innerHTML = `
+      <div class="day-status-locked-card ${isHol ? "is-holiday" : "is-uzur"}">
+        <div style="font-size:16px;font-weight:800;color:${isHol ? "#1d4ed8" : "#92400e"};">${title}</div>
+        ${ds.reason ? `<div class="small" style="margin-top:4px;font-weight:700;color:var(--ink);">Note: ${esc(ds.reason)}</div>` : ""}
+        <div class="small muted" style="margin-top:4px;line-height:1.45;">
+          Tasmee entries are locked for today${ds.marked_by ? ` · Marked by <b>${esc(ds.marked_by)}</b>` : ""}.
+        </div>
+        ${
+          isAdmin
+            ? `<button type="button" id="undoDayStatusBtn" class="btn btn-danger-soft btn-sm" style="margin-top:12px;">↩️ Undo ${esc(ds.label)} &amp; Unlock Entries</button>`
+            : `<div class="small" style="margin-top:10px;color:var(--ink);">Marked by mistake? Please contact:</div>
+               <div class="admin-contact-card">
+                 <div class="admin-contact-name">Janab Mustafa Sabun</div>
+                 <div class="admin-contact-num">0313-2525352</div>
+                 <div class="admin-contact-actions">
+                   <button type="button" class="admin-contact-btn copy" data-copy-phone="03132525352">📋 Copy Number</button>
+                   <a class="admin-contact-btn wa" href="https://wa.me/923132525352?text=${waText}" target="_blank" rel="noopener">💬 WhatsApp</a>
+                   <a class="admin-contact-btn call" href="tel:03132525352">📞 Call</a>
+                 </div>
+               </div>`
+        }
+      </div>`;
+    banner.classList.remove("hidden");
+  } else {
+    banner.classList.add("hidden");
+    banner.innerHTML = "";
+    entryWrap.classList.remove("hidden");
+    // Hide Mark Uzur / Holiday trigger if student already has Tasmee entries today
+    const hasTasmee = Boolean(
+      (data?.murajat || []).length ||
+      (data?.juzulhali || []).length ||
+      (data?.jadeed || []).length
+    );
+    if (footerWrap) footerWrap.classList.toggle("hidden", hasTasmee);
+  }
+}
+
+let selectedDayStatusChoice = null;
+
+function openDayStatusModal() {
+  selectedDayStatusChoice = null;
+  $("dsStudentName").textContent = state.activeStudent?.full_name || "this student";
+  $("dsReasonInput").value = "";
+  $("dsModalErr").classList.add("hidden");
+  document.querySelectorAll("[data-ds-pick]").forEach((b) => b.classList.remove("active"));
+  const confirmBtn = $("confirmDayStatusBtn");
+  confirmBtn.disabled = true;
+  confirmBtn.textContent = "Select Uzur or Holiday above";
+  $("dayStatusModal").classList.add("open");
+}
+
+$("openDayStatusBtn")?.addEventListener("click", openDayStatusModal);
+$("closeDayStatusBtn")?.addEventListener("click", () => $("dayStatusModal").classList.remove("open"));
+$("dayStatusModal")?.addEventListener("click", (e) => {
+  if (e.target.id === "dayStatusModal") $("dayStatusModal").classList.remove("open");
+});
+
+document.addEventListener("click", async (e) => {
+  const pickBtn = e.target.closest("[data-ds-pick]");
+  if (pickBtn) {
+    selectedDayStatusChoice = pickBtn.dataset.dsPick;
+    document.querySelectorAll("[data-ds-pick]").forEach((b) => b.classList.toggle("active", b === pickBtn));
+    const confirmBtn = $("confirmDayStatusBtn");
+    confirmBtn.disabled = false;
+    confirmBtn.textContent =
+      selectedDayStatusChoice === "holiday" ? "🏖️ Confirm Holiday (Locks Today)" : "📝 Confirm Uzur (Locks Today)";
+    return;
+  }
+
+  const undoBtn = e.target.closest("#undoDayStatusBtn");
+  if (undoBtn) {
+    if (!confirm("Undo Holiday / Uzur mark and unlock today's Tasmee entries?")) return;
+    undoBtn.disabled = true;
+    try {
+      await api(
+        `/api/teacher/day-status?student_id=${encodeURIComponent(state.activeStudent.id)}&activity_date=${encodeURIComponent(state.today)}`,
+        { method: "DELETE" }
+      );
+      showToast("Unlocked for today ✓");
+      await loadStudentDay();
+    } catch (err) {
+      showToast(err.message, "err");
+      undoBtn.disabled = false;
+    }
+    return;
+  }
+});
+
+$("confirmDayStatusBtn")?.addEventListener("click", async () => {
+  if (!selectedDayStatusChoice || !state.activeStudent) return;
+  const label = selectedDayStatusChoice === "holiday" ? "Holiday" : "Uzur";
+  if (!confirm(`Mark ${state.activeStudent.full_name} as ${label} today?\n\nOnce marked, today's entries will be locked.`)) {
+    return;
+  }
+  const btn = $("confirmDayStatusBtn");
+  const errBox = $("dsModalErr");
+  errBox.classList.add("hidden");
+  btn.disabled = true;
+  btn.textContent = "Saving…";
+  try {
+    await api("/api/teacher/day-status", {
+      method: "POST",
+      body: JSON.stringify({
+        student_id: state.activeStudent.id,
+        status: selectedDayStatusChoice,
+        reason: $("dsReasonInput").value.trim(),
+        activity_date: state.today,
+      }),
+    });
+    $("dayStatusModal").classList.remove("open");
+    tapFeedback();
+    showToast(`Marked ${label} today ✓`);
+    await loadStudentDay();
+  } catch (err) {
+    errBox.textContent = err.message;
+    errBox.classList.remove("hidden");
+    btn.disabled = false;
+    btn.textContent =
+      selectedDayStatusChoice === "holiday" ? "🏖️ Confirm Holiday (Locks Today)" : "📝 Confirm Uzur (Locks Today)";
+  }
+});
 
 function extractToggles(counts) {
   const out = {};
@@ -966,6 +1107,7 @@ function saveMurajatCard(idx) {
       card.session_id = res.session.id;
       if (card.marks === null) card.marks = res.session.marks;
       if (wasUnsaved) renderMurajatCards();
+      if ($("dayStatusFooterWrap")) $("dayStatusFooterWrap").classList.add("hidden");
       setSaveBadge("mrSaveBadge", "saved", "✓ Saved");
     } catch (err) {
       setSaveBadge("mrSaveBadge", "err", "Save failed");
@@ -1039,6 +1181,7 @@ function saveJuzulhaliCard() {
       card.session_id = res.session.id;
       if (card.marks === null) card.marks = res.session.marks;
       if (wasUnsaved) renderJuzulhaliCard();
+      if ($("dayStatusFooterWrap")) $("dayStatusFooterWrap").classList.add("hidden");
       setSaveBadge("jhSaveBadge", "saved", "✓ Saved");
     } catch (err) {
       setSaveBadge("jhSaveBadge", "err", "Save failed");

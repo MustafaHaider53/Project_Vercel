@@ -7,6 +7,7 @@ import {
   nowUtcIso,
   logTeacherActivity,
 } from "../../_lib/supabase.js";
+import { getSpecialDayStatus } from "../../_lib/attendance.js";
 
 export default async function handler(req, res) {
   const session = requireAuth(req, res);
@@ -19,6 +20,14 @@ export default async function handler(req, res) {
     const studentId = String(body.student_id || "").trim();
     const activityDate = String(body.activity_date || nowPKT().iso).trim();
     if (!studentId) return res.status(400).json({ error: "student_id is required." });
+
+    const dayStatus = await getSpecialDayStatus(source, studentId, activityDate);
+    if (dayStatus) {
+      return res.status(409).json({
+        error: `Student is marked ${dayStatus.label} today — entries are locked. Contact Janab Mustafa Sabun (0313-2525352) to undo.`,
+        code: "DAY_STATUS_LOCKED",
+      });
+    }
 
     const murajatRaw = String(body.murajat || "").trim();
     const juzulhaliRaw = String(body.juzulhali || "").trim();

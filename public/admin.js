@@ -893,6 +893,12 @@ function buildCompactTable(visibleDays) {
 
       const plan = day.jadeed_plan;
       const planMeta = takhteetStatusMeta(plan);
+      if (day.day_status) {
+        const isHol = day.day_status === "holiday";
+        const lbl = isHol ? "🏖️ Holiday / رخصت" : "📝 Uzur / عذر";
+        const rsn = day.day_status_reason ? ` — ${esc(day.day_status_reason)}` : "";
+        return `<tr${rowCls}>${dateCell}<td colspan="3" class="weekend-cell" style="background:${isHol ? "#eff6ff" : "#fefce8"};color:${isHol ? "#1d4ed8" : "#92400e"};font-weight:700;">${lbl}${rsn}</td></tr>`;
+      }
       if (day.is_absent) {
         const missTxt = plan
           ? ` <span style="font-weight:700;color:#991b1b;">· 🎯 ${esc(plan.surah)} A:${esc(plan.from_ayah)}–${esc(plan.to_ayah)}</span> ${takhteetBadgeHtml(plan, { compact: true })}`
@@ -951,6 +957,18 @@ function buildFull10ColTable(visibleDays, hasPlan = false) {
       </td>`;
     };
 
+    if (day.day_status) {
+      const isHol = day.day_status === "holiday";
+      const lbl = isHol ? "🏖️ Holiday / رخصت" : "📝 Uzur / عذر";
+      const rsn = day.day_status_reason ? ` — ${esc(day.day_status_reason)}` : "";
+      const style = `background:${isHol ? "#eff6ff" : "#fefce8"};color:${isHol ? "#1d4ed8" : "#92400e"};font-weight:700;`;
+      if (hasPlan) {
+        rowsHtml.push(`<tr${rowCls}>${dateTd(1)}<td colspan="9" class="weekend-cell" style="${style}">${lbl}${rsn}</td>${renderPlanCell(1)}</tr>`);
+      } else {
+        rowsHtml.push(`<tr${rowCls}>${dateTd(1)}<td colspan="${totalDataCols}" class="weekend-cell" style="${style}">${lbl}${rsn}</td></tr>`);
+      }
+      continue;
+    }
     if (day.is_absent) {
       if (hasPlan) {
         rowsHtml.push(`<tr${rowCls}>${dateTd(1)}<td colspan="9" class="absent-cell">Absent / غائب</td>${renderPlanCell(1)}</tr>`);
@@ -1107,12 +1125,13 @@ function renderCurrentMonth() {
 
 /* ==================== TAB 3: DAILY ENTRIES & EMAIL LOG ==================== */
 function classifyEmailRow(r) {
-  const isOff = Boolean(r.is_off_day);
-  const isAbsent = Boolean(r.is_absent);
+  const isSpecial = Boolean(r.day_status);
+  const isOff = Boolean(r.is_off_day) || isSpecial;
+  const isAbsent = Boolean(r.is_absent) && !isSpecial;
   const hasAllCore = Boolean(r.has_murajat && r.has_juzulhali && (r.has_jadeed || r.has_no_jadeed));
   const isFull = !isAbsent && !isOff && hasAllCore;
   const isPartial = !isAbsent && !isOff && !hasAllCore;
-  return { isOff, isAbsent, isFull, isPartial };
+  return { isSpecial, isOff, isAbsent, isFull, isPartial };
 }
 
 function matchesEmailStatus(r, status) {
@@ -1173,13 +1192,15 @@ function getFilteredEmailRows() {
 function renderEmailRowHtml(r) {
   const g = getAdminGroupMeta(r);
   const cls = classifyEmailRow(r);
-  const statusBadge = cls.isAbsent
-    ? `<span class="badge-absent">No Entry</span>`
-    : cls.isOff
-      ? `<span class="pg-tag">Off</span>`
-      : cls.isPartial
-        ? `<span class="badge-partial">Partial</span>`
-        : `<span class="badge-full">Full</span>`;
+  const statusBadge = r.day_status
+    ? `<span class="pg-tag" style="background:${r.day_status === "holiday" ? "#dbeafe" : "#fef3c7"};color:${r.day_status === "holiday" ? "#1d4ed8" : "#92400e"};font-weight:700;">${r.day_status === "holiday" ? "🏖️ Holiday" : "📝 Uzur"}${r.day_status_reason ? ` · ${esc(r.day_status_reason)}` : ""}</span>`
+    : cls.isAbsent
+      ? `<span class="badge-absent">No Entry</span>`
+      : cls.isOff
+        ? `<span class="pg-tag">Off</span>`
+        : cls.isPartial
+          ? `<span class="badge-partial">Partial</span>`
+          : `<span class="badge-full">Full</span>`;
   return `
       <div class="em-row">
         <div style="min-width:0;flex:1;">
@@ -1335,7 +1356,7 @@ function renderEmailLog() {
 
   const searchPool = getSearchFilteredEmailPool();
   const list = searchPool.filter((r) => matchesEmailStatus(r, state.emStatusFilter));
-  const sendable = list.filter((r) => !r.sent && r.email && !r.is_off_day);
+  const sendable = list.filter((r) => !r.sent && r.email && !r.is_off_day && !r.day_status);
   $("sendAllUnsentBtn").textContent = `⚡ Send All (${sendable.length})`;
   $("sendAllUnsentBtn").disabled = state.batchRunning || sendable.length === 0;
 
@@ -1717,7 +1738,7 @@ document.addEventListener("click", async (e) => {
 });
 
 $("sendAllUnsentBtn").addEventListener("click", async () => {
-  const queue = getFilteredEmailRows().filter((r) => !r.sent && r.email && !r.is_off_day);
+  const queue = getFilteredEmailRows().filter((r) => !r.sent && r.email && !r.is_off_day && !r.day_status);
   if (!queue.length) return;
   if (!confirm(`Send daily emails to ${queue.length} unsent students for ${state.emDate}?`)) return;
   state.batchRunning = true;

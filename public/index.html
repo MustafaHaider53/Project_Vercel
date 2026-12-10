@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0E6B50" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230E6B50'/><text x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='18'>📖</text></svg>" />
-  <link rel="stylesheet" href="/styles.css?v=20261207c" />
+  <link rel="stylesheet" href="/styles.css?v=20261210a" />
   <title>MSB Hifz — Project Vercel</title>
 </head>
 <body>
@@ -103,6 +103,10 @@
 
       <!-- TAB 1: ULTRA-FAST SINGLE-SCROLL TODAY'S TASMEE -->
       <div id="panelTasmee">
+        <!-- Locked Holiday / Uzur Banner (replaces entry cards once marked!) -->
+        <div id="dayStatusBanner" class="hidden"></div>
+
+        <div id="tasmeeEntryContent">
         <!-- Quick Jump Pills -->
         <div class="jump-pills">
           <button class="jump-pill" type="button" data-jump="#cardMurajat">📖 Murajat</button>
@@ -216,6 +220,13 @@
           <button id="saveHwOnlyBtn" class="btn btn-subtle btn-block" type="button">💾 Save Homework Only</button>
           <div class="hw-email-divider" aria-hidden="true"></div>
           <button id="saveAndEmailBtn" class="btn btn-primary btn-block" type="button">✉️ Save & Send Daily Email</button>
+        </div>
+
+        <!-- Tucked-away Holiday / Uzur footer trigger (far from daily buttons to prevent accidental taps) -->
+        <div id="dayStatusFooterWrap" class="day-status-footer">
+          <span class="small muted">Student on leave today?</span>
+          <button id="openDayStatusBtn" class="btn btn-subtle btn-sm" type="button">🗓️ Mark Uzur / Holiday…</button>
+        </div>
         </div>
       </div>
 
@@ -618,7 +629,41 @@
     </div>
   </div>
 
-  <script type="module" src="/teacher.js?v=20261208a"></script>
+  <!-- 2-Step Holiday / Uzur Confirmation Modal (prevents accidental clicks) -->
+  <div id="dayStatusModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="card-header">
+        <h3 class="card-title">🗓️ Mark Uzur / Holiday</h3>
+        <button id="closeDayStatusBtn" class="btn btn-subtle btn-sm" type="button">✕</button>
+      </div>
+      <div class="small muted" style="margin-bottom:10px;line-height:1.45;">
+        Select status for <b id="dsStudentName">—</b> today.
+      </div>
+      <div class="ds-choice-grid">
+        <button type="button" class="ds-choice-btn" data-ds-pick="uzur">
+          <span class="ds-choice-ico">📝</span>
+          <span class="ds-choice-lbl">Uzur</span>
+          <span class="ds-choice-sub">Excused / Sick</span>
+        </button>
+        <button type="button" class="ds-choice-btn" data-ds-pick="holiday">
+          <span class="ds-choice-ico">🏖️</span>
+          <span class="ds-choice-lbl">Holiday</span>
+          <span class="ds-choice-sub">On Leave / Off</span>
+        </button>
+      </div>
+      <div class="field" style="margin-top:10px;">
+        <label for="dsReasonInput">Short Note (Optional)</label>
+        <input id="dsReasonInput" class="input" type="text" maxlength="120" placeholder="e.g. Sick, Family travel, Miqaat" />
+      </div>
+      <div class="alert-box alert-warn" style="margin:8px 0 12px;font-size:12px;line-height:1.4;">
+        ⚠️ Once marked, today's Tasmee entries will be <b>locked</b> and cannot be entered.
+      </div>
+      <div id="dsModalErr" class="alert-box alert-error hidden"></div>
+      <button id="confirmDayStatusBtn" class="btn btn-primary btn-block" type="button" disabled>Select Uzur or Holiday above</button>
+    </div>
+  </div>
+
+  <script type="module" src="/teacher.js?v=20261210a"></script>
 </body>
 </html>
 

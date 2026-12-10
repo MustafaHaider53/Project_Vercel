@@ -2,6 +2,7 @@ import { getPrimarySource } from "../../_lib/config.js";
 import { requireAuth } from "../../_lib/auth.js";
 import { supabaseSelect, nowPKT } from "../../_lib/supabase.js";
 import { calcMarks, buildJadeedGuardContext } from "../../_lib/quran.js";
+import { parseSpecialDayStatus } from "../../_lib/attendance.js";
 
 export default async function handler(req, res) {
   const session = requireAuth(req, res);
@@ -60,7 +61,7 @@ export default async function handler(req, res) {
         limit: "1",
       }),
       supabaseSelect(source, "takhteet_daily", {
-        select: "murajat_text_raw,juzulhali_text_raw,jadeed_text_raw,murajat_text_clean,juzulhali_text_clean,jadeed_text_clean",
+        select: "murajat_text_raw,juzulhali_text_raw,jadeed_text_raw,murajat_text_clean,juzulhali_text_clean,jadeed_text_clean,teacher_name,updated_at",
         student_id: `eq.${studentId}`,
         activity_date: `eq.${dateIso}`,
         limit: "1",
@@ -70,7 +71,7 @@ export default async function handler(req, res) {
         student_id: `eq.${studentId}`,
         activity_date: `lt.${dateIso}`,
         order: "activity_date.desc",
-        limit: "1",
+        limit: "6",
       }),
       supabaseSelect(source, "takhteet_daily", {
         select: "murajat_text_raw,juzulhali_text_raw",
@@ -153,9 +154,14 @@ export default async function handler(req, res) {
     const latestRow = latestJadeed[0] || null;
     const latestSurahObj = latestRow ? (Array.isArray(latestRow.surahs) ? latestRow.surahs[0] : latestRow.surahs) : null;
     const jadeedGuard = buildJadeedGuardContext(latestJadeed);
+    const dayStatus = parseSpecialDayStatus(todayHw[0] || null);
+    const prevHwRow = (prevHw || []).find(
+      (r) => !parseSpecialDayStatus(r) && r.juzulhali_text_raw !== "LOCKED_PLAN"
+    ) || null;
 
     return res.status(200).json({
       date: dateIso,
+      day_status: dayStatus,
       murajat,
       juzulhali,
       recent_siparas: recentSiparas,
@@ -187,19 +193,19 @@ export default async function handler(req, res) {
       jadeed_guard: jadeedGuard,
       no_jadeed: Boolean(todayJadeedDaily[0]?.no_jadeed && todayJadeed.length === 0),
       no_jadeed_details: todayJadeedDaily[0] || null,
-      homework: todayHw[0]
+      homework: !dayStatus && todayHw[0]
         ? {
             murajat: todayHw[0].murajat_text_raw || todayHw[0].murajat_text_clean || "",
             juzulhali: todayHw[0].juzulhali_text_raw || todayHw[0].juzulhali_text_clean || "",
             jadeed: todayHw[0].jadeed_text_raw || todayHw[0].jadeed_text_clean || "",
           }
         : { murajat: "", juzulhali: "", jadeed: "" },
-      prev_homework: prevHw[0]
+      prev_homework: prevHwRow
         ? {
-            date: prevHw[0].activity_date,
-            murajat: prevHw[0].murajat_text_raw || prevHw[0].murajat_text_clean || "",
-            juzulhali: prevHw[0].juzulhali_text_raw || prevHw[0].juzulhali_text_clean || "",
-            jadeed: prevHw[0].jadeed_text_raw || prevHw[0].jadeed_text_clean || "",
+            date: prevHwRow.activity_date,
+            murajat: prevHwRow.murajat_text_raw || prevHwRow.murajat_text_clean || "",
+            juzulhali: prevHwRow.juzulhali_text_raw || prevHwRow.juzulhali_text_clean || "",
+            jadeed: prevHwRow.jadeed_text_raw || prevHwRow.jadeed_text_clean || "",
           }
         : null,
       today_takhteet_target: todayTarget,

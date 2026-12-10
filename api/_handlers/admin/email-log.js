@@ -4,6 +4,7 @@ import { readJsonBody } from "../../_lib/auth.js";
 import { isScheduledWorkingDay } from "../../_lib/quran.js";
 import { buildStudentDailySummary } from "../teacher/send-email.js";
 import { buildDailyProgressHtml, buildAbsenceHtml, sendHtmlEmail } from "../../_lib/email.js";
+import { parseSpecialDayStatus } from "../../_lib/attendance.js";
 
 const IGNORED_NAMES = new Set(["test_student"]);
 
@@ -153,7 +154,14 @@ export default async function handler(req, res) {
     for (const jd of jadeedDaily) {
       if (jd.no_jadeed) noJadeedSet.add(jd.student_id);
     }
+    const dayStatusMap = new Map();
     for (const h of hw) {
+      const sp = parseSpecialDayStatus(h);
+      if (sp) {
+        dayStatusMap.set(h.student_id, sp);
+        addTeacher(h.student_id, h.teacher_name);
+        continue;
+      }
       const hasTxt = Boolean(
         (h.murajat_text_raw || h.murajat_text_clean || "").trim() ||
           (h.juzulhali_text_raw || h.juzulhali_text_clean || "").trim() ||
@@ -179,6 +187,7 @@ export default async function handler(req, res) {
       const hasJadeed = jadeedSet.has(st.id);
       const hasNoJadeed = !hasJadeed && noJadeedSet.has(st.id);
       const hasHw = hwSet.has(st.id);
+      const dayStatus = dayStatusMap.get(st.id) || null;
       const hasAny = hasMurajat || hasJuzulhali || hasJadeed || hasNoJadeed || hasHw;
       const isWorking = isScheduledWorkingDay(dateIso, st);
 
@@ -197,9 +206,12 @@ export default async function handler(req, res) {
         has_jadeed: hasJadeed,
         has_no_jadeed: hasNoJadeed,
         has_hw: hasHw,
+        day_status: dayStatus ? dayStatus.status : null,
+        day_status_label: dayStatus ? dayStatus.label : "",
+        day_status_reason: dayStatus ? dayStatus.reason : "",
         is_working_day: isWorking,
-        is_absent: isWorking && !hasAny,
-        is_off_day: !isWorking && !hasAny,
+        is_absent: isWorking && !hasAny && !dayStatus,
+        is_off_day: !isWorking && !hasAny && !dayStatus,
         sent: sentSet.has(st.id),
         teachers: Array.from(teacherByStudent.get(st.id) || []),
       });

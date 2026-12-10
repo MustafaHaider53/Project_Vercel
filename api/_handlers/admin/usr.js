@@ -1,5 +1,6 @@
 import { getSourceById } from "../../_lib/config.js";
 import { supabaseSelect, supabaseSelectSingle, nowPKT } from "../../_lib/supabase.js";
+import { parseSpecialDayStatus } from "../../_lib/attendance.js";
 import {
   AHKAM_MAP,
   MAKHRAJ_MAP,
@@ -115,8 +116,9 @@ function buildMonthPayload(year, month, grouped, todayIso, student, takhteetEval
     }
     jadeedCount += rec.jadeed.length;
 
-    const isAbsent = isWorkingDay && iso <= todayIso && !hasActivity;
-    const isOffEmpty = !isWorkingDay && !hasActivity;
+    const isSpecialDay = Boolean(rec.day_status);
+    const isAbsent = isWorkingDay && iso <= todayIso && !hasActivity && !isSpecialDay;
+    const isOffEmpty = !isWorkingDay && !hasActivity && !isSpecialDay;
 
     const planForDay = takhteetEval?.byDate?.[iso] || null;
     days.push({
@@ -126,6 +128,8 @@ function buildMonthPayload(year, month, grouped, todayIso, student, takhteetEval
       is_off_day: !isWorkingDay,
       is_off_empty: isOffEmpty,
       is_absent: isAbsent,
+      day_status: rec.day_status || null,
+      day_status_reason: rec.day_status_reason || "",
       is_future: iso > todayIso,
       murajat: rec.murajat,
       juzulhali: rec.juzulhali,
@@ -318,6 +322,14 @@ export default async function handler(req, res) {
 
     for (const hw of hwRows) {
       if (hw.activity_date >= "2900-01-01") continue; // Skip locked monthly plan sentinel rows!
+      const sp = parseSpecialDayStatus(hw);
+      if (sp) {
+        const g = ensure(hw.activity_date);
+        g.day_status = sp.status;
+        g.day_status_reason = sp.reason || "";
+        if (hw.teacher_name) g.teachers.add(String(hw.teacher_name).trim());
+        continue;
+      }
       const hasText = Boolean(
         (hw.murajat_text_raw || hw.murajat_text_clean || "").trim() ||
           (hw.juzulhali_text_raw || hw.juzulhali_text_clean || "").trim() ||
