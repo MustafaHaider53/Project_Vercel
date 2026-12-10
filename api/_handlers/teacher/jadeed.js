@@ -64,21 +64,20 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, no_jadeed: false });
     }
 
-    // Action: mark No Jadeed today with reasons
+    // Action: mark No Jadeed today with reasons (blocked for ALL users including admin if Jadeed already logged today)
     if (action === "no_jadeed") {
-      if (session.role !== "admin") {
-        const existingToday = await supabaseSelect(source, "jadeed_entries", {
-          select: "id",
-          student_id: `eq.${studentId}`,
-          activity_date: `eq.${activityDate}`,
-          limit: "1",
+      const existingToday = await supabaseSelect(source, "jadeed_entries", {
+        select: "id",
+        student_id: `eq.${studentId}`,
+        activity_date: `eq.${activityDate}`,
+        limit: "1",
+      });
+      if (existingToday.length > 0) {
+        return res.status(409).json({
+          error: "Jadeed has already been entered today. Kindly contact Janab Mustafa Sabun (0313-2525352).",
+          code: "DUPLICATE_TODAY_BLOCKED",
+          can_override: false,
         });
-        if (existingToday.length > 0) {
-          return res.status(409).json({
-            error: "Jadeed has already been entered today. Please contact Janab Mustafa Sabun at 0313-2525352 if any correction is needed.",
-            code: "DUPLICATE_TODAY_BLOCKED",
-          });
-        }
       }
       const reasons = body.reasons && typeof body.reasons === "object" ? body.reasons : {};
       await supabaseUpsert(
@@ -140,18 +139,18 @@ export default async function handler(req, res) {
     const surahDb = surahRows[0];
     if (!surahDb) return res.status(400).json({ error: `Surah #${surahNumber} not found in database.` });
 
-    // Strict 1-Jadeed-Per-Day Lock: prevent double entries on the same day unless Admin explicitly overrides
+    // Strict 1-Jadeed-Per-Day & Forward-Only Lock: completely disabled for ALL users (including admin/burooj)
     const todayEntries = (historyEntries || []).filter(
       (e) => String(e.activity_date || "") === activityDate
     );
-    if (todayEntries.length > 0 && !(isAdmin && adminOverride)) {
+    if (todayEntries.length > 0) {
       const ex = todayEntries[todayEntries.length - 1];
       const exObj = Array.isArray(ex.surahs) ? ex.surahs[0] : ex.surahs;
       const exSurah = exObj?.name_en || `Surah #${ex.surah_id}`;
       return res.status(409).json({
-        error: `Jadeed has already been entered today (${exSurah}, Page ${ex.page_number}, Ayah ${ex.ayah_number}). Double Jadeed entry is not allowed — please contact Janab Mustafa Sabun at 0313-2525352 to rectify it.`,
+        error: `Jadeed has already been entered today (${exSurah}, Page ${ex.page_number}, Ayah ${ex.ayah_number}). Double entry is not allowed — kindly contact Janab Mustafa Sabun (0313-2525352).`,
         code: "DUPLICATE_TODAY_BLOCKED",
-        can_override: isAdmin,
+        can_override: false,
       });
     }
 
@@ -160,15 +159,15 @@ export default async function handler(req, res) {
       newPage: pageNumber,
       newAyah: ayahNumber,
       historyEntries,
-      isAdmin,
-      adminOverride,
+      isAdmin: false,
+      adminOverride: false,
     });
 
     if (!check.allowed) {
       return res.status(400).json({
-        error: check.reason,
+        error: `${check.reason} Kindly contact Janab Mustafa Sabun (0313-2525352).`,
         code: check.code || "BACKWARD_BLOCKED",
-        can_override: isAdmin,
+        can_override: false,
       });
     }
 

@@ -1811,27 +1811,19 @@ function checkClientForwardGuard() {
         blockReason = `🔒 Backward Surah blocked (Old Nizam): student is already on ${latest.surah_name} (#${lS}).`;
       }
     }
-    if (blockReason && !isAdmin) {
-      blockReason += " Contact Janab Mustafa Sabun at 0313-2525352 if a correction is needed.";
+    if (blockReason) {
+      blockReason += " Kindly contact Janab Mustafa Sabun (0313-2525352).";
     }
   }
 
   if (blockReason) {
     alertEl.textContent = blockReason;
     alertEl.classList.remove("hidden");
-    if (isAdmin) {
-      overrideWrap.classList.remove("hidden");
-      $("saveJadeedBtn").disabled = !$("jdAdminOverride").checked;
-    } else {
-      overrideWrap.classList.add("hidden");
-      $("saveJadeedBtn").disabled = true;
-    }
+    if (overrideWrap) overrideWrap.classList.add("hidden");
+    $("saveJadeedBtn").disabled = true;
   } else {
     alertEl.classList.add("hidden");
-    overrideWrap.classList.add("hidden");
-    if (!state.jadeedAdminAddingAnother) {
-      $("jdAdminOverride").checked = false;
-    }
+    if (overrideWrap) overrideWrap.classList.add("hidden");
     $("saveJadeedBtn").disabled = false;
   }
 }
@@ -1907,12 +1899,10 @@ function renderJadeedSection() {
     )
     .join("");
 
-  // Strict 1-Jadeed-Per-Day Clean Saved UI (hides wheel after saving — no confusing error/admin banners)
-  state.jadeedAdminAddingAnother = false;
-  $("jdAdminOverride").checked = false;
+  // Strict 1-Jadeed-Per-Day Clean Saved UI (completely disables double Jadeed even for Burooj/Admin)
   const lockedEl = $("jdLockedBanner");
   const formWrap = $("jdFormWrap");
-  if (hasTodayJadeed && !isAdmin) {
+  if (hasTodayJadeed) {
     formWrap.classList.add("hidden");
     const stName = state.activeStudent?.full_name || "student";
     const waText = encodeURIComponent(
@@ -1922,7 +1912,7 @@ function renderJadeedSection() {
       <div class="alert-box alert-ok" style="margin-top:8px;">
         <b>✅ Jadeed Saved for Today</b>
         <div class="small" style="margin-top:3px;line-height:1.45;color:var(--ink);">
-          Need to correct this entry? Please contact:
+          Double &amp; backward entries are disabled. Kindly contact:
         </div>
         <div class="admin-contact-card">
           <div class="admin-contact-name">Janab Mustafa Sabun</div>
@@ -1933,17 +1923,6 @@ function renderJadeedSection() {
             <a class="admin-contact-btn call" href="tel:03132525352">📞 Call</a>
           </div>
         </div>
-      </div>`;
-    lockedEl.classList.remove("hidden");
-  } else if (hasTodayJadeed && isAdmin) {
-    formWrap.classList.add("hidden");
-    lockedEl.innerHTML = `
-      <div class="alert-box alert-ok" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-        <div>
-          <b>✅ Jadeed Saved for Today</b>
-          <div class="small" style="margin-top:2px;color:var(--ink);">To edit, tap <b>🗑️</b> above to delete and re-enter.</div>
-        </div>
-        <button type="button" class="btn btn-subtle btn-sm" id="jdAdminAddAnotherBtn">+ Add Another</button>
       </div>`;
     lockedEl.classList.remove("hidden");
   } else {
@@ -2090,7 +2069,6 @@ $("saveJadeedBtn").addEventListener("click", async () => {
         surah_number: surahNumber,
         ayah_number: ayahNumber,
         page_number: autoPage,
-        admin_override: Boolean($("jdAdminOverride").checked),
         activity_date: state.today,
       }),
     });
@@ -2102,9 +2080,6 @@ $("saveJadeedBtn").addEventListener("click", async () => {
     setSaveBadge("jdSaveBadge", "err", "Blocked");
     $("jdGuardAlert").textContent = err.message;
     $("jdGuardAlert").classList.remove("hidden");
-    if (err.data?.can_override) {
-      $("jdAdminOverrideWrap").classList.remove("hidden");
-    }
     showToast(err.message, "err");
   } finally {
     btn.disabled = false;
