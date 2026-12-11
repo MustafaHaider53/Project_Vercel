@@ -745,11 +745,39 @@ function renderHomeworkEmailStatus(errMsg = "") {
 // ============================================================================
 // ACTIVE STUDENT WORKSPACE
 // ============================================================================
+let studentDayLoadSeq = 0;
+
+function resetStudentWorkspaceUI() {
+  state.dayData = null;
+  $("prevHwStrip").classList.add("hidden");
+  $("prevHwStrip").innerHTML = "";
+  $("mrTargetPill").classList.add("hidden");
+  $("jhTargetPill").classList.add("hidden");
+  $("jdTargetPill").classList.add("hidden");
+  $("jdLatestInfo").textContent = "Loading last Jadeed…";
+  $("jdGuardAlert").classList.add("hidden");
+  $("jdGuardAlert").textContent = "";
+  $("jdTodayList").innerHTML = "";
+  $("jdLockedBanner").classList.add("hidden");
+  $("jdLockedBanner").innerHTML = "";
+  $("jdNoJadeedBanner").classList.add("hidden");
+  $("jdNoJadeedBanner").innerHTML = "";
+  $("jdFormWrap").classList.remove("hidden");
+  $("saveJadeedBtn").disabled = true;
+  $("hwMurajat").value = "";
+  $("hwJuzulhali").value = "";
+  $("hwJadeed").value = "";
+  $("dayStatusBanner").classList.add("hidden");
+  $("dayStatusBanner").innerHTML = "";
+  $("tasmeeEntryContent").classList.remove("hidden");
+}
+
 async function selectStudent(student) {
   state.activeStudent = student;
   state.activeTab = "tasmee";
   pushRecentId(student.id);
 
+  resetStudentWorkspaceUI();
   renderActiveStudentMeta();
 
   switchWorkspaceTab("tasmee");
@@ -777,13 +805,17 @@ $("tabTakhteet").addEventListener("click", () => switchWorkspaceTab("takhteet"))
 
 async function loadStudentDay() {
   if (!state.activeStudent) return;
+  const reqSeq = ++studentDayLoadSeq;
+  const reqStudentId = state.activeStudent.id;
   setSaveBadge("mrSaveBadge", "saving", "Loading…");
   setSaveBadge("jhSaveBadge", "saving", "Loading…");
   setSaveBadge("jdSaveBadge", "saving", "Loading…");
   setSaveBadge("hwSaveBadge", "saving", "Loading…");
 
   try {
-    const data = await api(`/api/teacher/student-day?student_id=${encodeURIComponent(state.activeStudent.id)}`);
+    const data = await api(`/api/teacher/student-day?student_id=${encodeURIComponent(reqStudentId)}`);
+    // Discard stale out-of-order response if teacher already switched to another student
+    if (reqSeq !== studentDayLoadSeq || state.activeStudent?.id !== reqStudentId) return;
     state.dayData = data;
 
     // Previous Homework Strip
@@ -866,6 +898,13 @@ async function loadStudentDay() {
     // Special Day Status (Holiday / Uzur) lock state
     renderDayStatusUI();
   } catch (err) {
+    if (reqSeq !== studentDayLoadSeq || state.activeStudent?.id !== reqStudentId) return;
+    setSaveBadge("mrSaveBadge", "err", "Retry");
+    setSaveBadge("jhSaveBadge", "err", "Retry");
+    setSaveBadge("jdSaveBadge", "err", "Retry");
+    setSaveBadge("hwSaveBadge", "err", "Retry");
+    $("jdLatestInfo").innerHTML = `<span style="color:var(--danger);font-weight:700;">Could not load student data — check internet &amp; reopen student.</span>`;
+    $("saveJadeedBtn").disabled = true;
     showToast(err.message, "err");
   }
 }
@@ -1758,14 +1797,19 @@ document.addEventListener("click", (e) => {
 });
 
 function checkClientForwardGuard() {
-  const latest = state.dayData?.latest_jadeed;
   const alertEl = $("jdGuardAlert");
   const overrideWrap = $("jdAdminOverrideWrap");
+  if (!state.dayData) {
+    if (overrideWrap) overrideWrap.classList.add("hidden");
+    $("saveJadeedBtn").disabled = true;
+    return;
+  }
+  const latest = state.dayData?.latest_jadeed;
   const isAdmin = state.user?.role === "admin";
 
   if (!latest) {
     alertEl.classList.add("hidden");
-    overrideWrap.classList.add("hidden");
+    if (overrideWrap) overrideWrap.classList.add("hidden");
     $("saveJadeedBtn").disabled = false;
     return;
   }
@@ -2056,6 +2100,7 @@ document.addEventListener("click", async (e) => {
 $("saveJadeedBtn").addEventListener("click", async () => {
   const btn = $("saveJadeedBtn");
   btn.disabled = true;
+  let serverErrorShown = false;
   setSaveBadge("jdSaveBadge", "saving", "Saving…");
   try {
     const surahNumber = Number(state.jadeedWheel.surahNumber);
@@ -2077,13 +2122,19 @@ $("saveJadeedBtn").addEventListener("click", async () => {
     $("noJadeedDrawer").classList.add("hidden");
     await loadStudentDay();
   } catch (err) {
+    serverErrorShown = true;
     setSaveBadge("jdSaveBadge", "err", "Blocked");
-    $("jdGuardAlert").textContent = err.message;
+    const msg = /Mustafa Sabun/i.test(String(err.message || ""))
+      ? err.message
+      : `${err.message || "Entry blocked."} Kindly contact Janab Mustafa Sabun (0313-2525352).`;
+    $("jdGuardAlert").textContent = msg;
     $("jdGuardAlert").classList.remove("hidden");
-    showToast(err.message, "err");
+    showToast(msg, "err");
   } finally {
     btn.disabled = false;
-    checkClientForwardGuard();
+    if (!serverErrorShown) {
+      checkClientForwardGuard();
+    }
   }
 });
 
