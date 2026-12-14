@@ -1968,8 +1968,7 @@ function renderJadeedSection() {
   setJadeedSelection(initSurah, initAyah, { instant: true });
   requestAnimationFrame(() => syncJadeedWheelScrolls(true));
 
-  // Today's logged entries (only Admin can delete/rectify to prevent accidental overwrites)
-  const isAdmin = state.user?.role === "admin";
+  // Today's logged entries (deletion disabled for all users including Burooj — must contact Janab Mustafa Sabun)
   const todayJadeed = data.jadeed || [];
   const hasTodayJadeed = todayJadeed.length > 0;
 
@@ -1981,11 +1980,7 @@ function renderJadeedSection() {
           <div style="font-weight:800;color:var(--emerald);">${esc(j.surah_name)} <span class="arabic" style="color:var(--muted);">(${esc(j.surah_ar)})</span></div>
           <div class="small muted">Page <b>${j.page_number}</b> · Ayah <b>${j.ayah_number}</b>${j.teacher_name ? ` · ${esc(j.teacher_name)}` : ""}</div>
         </div>
-        ${
-          isAdmin
-            ? `<button type="button" class="btn btn-danger-soft btn-sm" data-del-jadeed="${esc(j.id)}" title="Admin: Delete entry">🗑️</button>`
-            : `<span class="badge badge-sent">✓ Logged</span>`
-        }
+        <span class="badge badge-sent">✓ Logged</span>
       </div>`
     )
     .join("");

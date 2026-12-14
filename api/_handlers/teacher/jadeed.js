@@ -18,22 +18,12 @@ export default async function handler(req, res) {
   if (!session) return;
   const source = getPrimarySource();
 
-  // DELETE a single Jadeed entry by UUID — Admin only (Janab Mustafa Sabun) to prevent accidental deletions
+  // DELETE disabled for all app logins (including Burooj) — must contact Janab Mustafa Sabun to rectify
   if (req.method === "DELETE") {
-    try {
-      if (session.role !== "admin") {
-        return res.status(403).json({
-          error: "Only Janab Mustafa Sabun (0313-2525352) can delete or rectify a logged Jadeed entry.",
-          code: "ADMIN_ONLY_DELETE",
-        });
-      }
-      const id = String(req.query?.id || "").trim();
-      if (!id) return res.status(400).json({ error: "Jadeed entry id is required." });
-      await supabaseDelete(source, "jadeed_entries", { id });
-      return res.status(200).json({ ok: true, id });
-    } catch (err) {
-      return res.status(500).json({ error: err.message });
-    }
+    return res.status(403).json({
+      error: "Deleting a logged Jadeed entry is disabled. Kindly contact Janab Mustafa Sabun (0313-2525352).",
+      code: "DELETE_DISABLED",
+    });
   }
 
   if (req.method !== "POST") {
