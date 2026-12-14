@@ -335,6 +335,38 @@ export function buildTakhteetPlanHtml({ studentName, monthLabel, days, tracks = 
   </body></html>`;
 }
 
+// Module-level pooled SMTP transporter cache (reuses authenticated TLS socket across warm requests)
+let _cachedTransport = null;
+let _cachedTransportKey = "";
+
+function getPooledTransporter(cfg, forceNew = false) {
+  const key = `${cfg.host}|${cfg.port}|${cfg.user}|${cfg.pass}`;
+  if (!forceNew && _cachedTransport && _cachedTransportKey === key) {
+    return _cachedTransport;
+  }
+  if (_cachedTransport) {
+    try {
+      _cachedTransport.close();
+    } catch {
+      // Ignore close error on stale socket
+    }
+  }
+  _cachedTransport = nodemailer.createTransport({
+    pool: true,
+    maxConnections: 3,
+    maxMessages: 50,
+    host: cfg.host,
+    port: cfg.port,
+    secure: cfg.port === 465,
+    auth: { user: cfg.user, pass: cfg.pass },
+    connectionTimeout: 12000,
+    greetingTimeout: 12000,
+    socketTimeout: 15000,
+  });
+  _cachedTransportKey = key;
+  return _cachedTransport;
+}
+
 export async function sendHtmlEmail({ to, subject, html }) {
   const cfg = getEmailConfig();
   if (!cfg.user || !cfg.pass) {
@@ -345,22 +377,23 @@ export async function sendHtmlEmail({ to, subject, html }) {
     throw new Error("Student does not have a valid email address.");
   }
 
-  const transporter = nodemailer.createTransport({
-    host: cfg.host,
-    port: cfg.port,
-    secure: cfg.port === 465,
-    auth: { user: cfg.user, pass: cfg.pass },
-    connectionTimeout: 12000,
-    greetingTimeout: 12000,
-    socketTimeout: 15000,
-  });
-
-  await transporter.sendMail({
+  const mailOptions = {
     from: cfg.user,
     to: recipient,
     subject,
     html,
-  });
+  };
+
+  try {
+    const transporter = getPooledTransporter(cfg, false);
+    await transporter.sendMail(mailOptions);
+  } catch (err) {
+    // If a warm pooled socket was closed by Gmail/SMTP, transparently retry once with a fresh connection
+    const isAuthErr = Number(err?.responseCode) === 535 || /auth|invalid login|username and password/i.test(String(err?.message || ""));
+    if (isAuthErr) throw err;
+    const fresh = getPooledTransporter(cfg, true);
+    await fresh.sendMail(mailOptions);
+  }
 
   return { ok: true, to: recipient };
 }

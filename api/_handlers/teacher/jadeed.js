@@ -13,6 +13,22 @@ import {
 import { validateForwardJadeed, resolveMushafPage } from "../../_lib/quran.js";
 import { getSpecialDayStatus } from "../../_lib/attendance.js";
 
+// Warm in-memory cache for static surahs table (keyed by source.url + surahNumber)
+const _surahRowCache = new Map();
+
+async function getCachedSurahRow(source, surahNumber) {
+  const key = `${source.url}:${surahNumber}`;
+  if (_surahRowCache.has(key)) return _surahRowCache.get(key);
+  const rows = await supabaseSelect(source, "surahs", {
+    select: "id,number,name_en,name_ar",
+    number: `eq.${surahNumber}`,
+    limit: "1",
+  });
+  const row = rows[0] || null;
+  if (row) _surahRowCache.set(key, row);
+  return row;
+}
+
 export default async function handler(req, res) {
   const session = requireAuth(req, res);
   if (!session) return;
@@ -37,16 +53,15 @@ export default async function handler(req, res) {
     const activityDate = String(body.activity_date || nowPKT().iso).trim();
     if (!studentId) return res.status(400).json({ error: "student_id is required." });
 
-    const dayStatus = await getSpecialDayStatus(source, studentId, activityDate);
-    if (dayStatus) {
-      return res.status(409).json({
-        error: `Student is marked ${dayStatus.label} today — entries are locked. Contact Janab Mustafa Sabun (0313-2525352) to undo.`,
-        code: "DAY_STATUS_LOCKED",
-      });
-    }
-
     // Action: clear No Jadeed status for today
     if (action === "clear_no_jadeed") {
+      const dayStatus = await getSpecialDayStatus(source, studentId, activityDate);
+      if (dayStatus) {
+        return res.status(409).json({
+          error: `Student is marked ${dayStatus.label} today — entries are locked. Contact Janab Mustafa Sabun (0313-2525352) to undo.`,
+          code: "DAY_STATUS_LOCKED",
+        });
+      }
       await supabaseDelete(source, "jadeed_daily", {
         student_id: studentId,
         activity_date: activityDate,
@@ -56,12 +71,21 @@ export default async function handler(req, res) {
 
     // Action: mark No Jadeed today with reasons (blocked for ALL users including admin if Jadeed already logged today)
     if (action === "no_jadeed") {
-      const existingToday = await supabaseSelect(source, "jadeed_entries", {
-        select: "id",
-        student_id: `eq.${studentId}`,
-        activity_date: `eq.${activityDate}`,
-        limit: "1",
-      });
+      const [dayStatus, existingToday] = await Promise.all([
+        getSpecialDayStatus(source, studentId, activityDate),
+        supabaseSelect(source, "jadeed_entries", {
+          select: "id",
+          student_id: `eq.${studentId}`,
+          activity_date: `eq.${activityDate}`,
+          limit: "1",
+        }),
+      ]);
+      if (dayStatus) {
+        return res.status(409).json({
+          error: `Student is marked ${dayStatus.label} today — entries are locked. Contact Janab Mustafa Sabun (0313-2525352) to undo.`,
+          code: "DAY_STATUS_LOCKED",
+        });
+      }
       if (existingToday.length > 0) {
         return res.status(409).json({
           error: "Jadeed for today is already entered. Double entry on the same day is not allowed. If this was a mistake, kindly contact Janab Mustafa Sabun (0313-2525352).",
@@ -70,25 +94,27 @@ export default async function handler(req, res) {
         });
       }
       const reasons = body.reasons && typeof body.reasons === "object" ? body.reasons : {};
-      await supabaseUpsert(
-        source,
-        "jadeed_daily",
-        [
-          {
-            student_id: studentId,
-            activity_date: activityDate,
-            no_jadeed: true,
-            weak_hifz: Boolean(reasons.weak_hifz),
-            airab_mistakes: Boolean(reasons.airab_mistakes),
-            time_exceeded: Boolean(reasons.time_exceeded),
-            weak_murajat: Boolean(reasons.weak_murajat),
-            weak_juzulhali: Boolean(reasons.weak_juzulhali),
-            updated_at: nowUtcIso(),
-          },
-        ],
-        { onConflict: "student_id,activity_date", returning: "minimal" }
-      );
-      await logTeacherActivity(source, session, activityDate);
+      await Promise.all([
+        supabaseUpsert(
+          source,
+          "jadeed_daily",
+          [
+            {
+              student_id: studentId,
+              activity_date: activityDate,
+              no_jadeed: true,
+              weak_hifz: Boolean(reasons.weak_hifz),
+              airab_mistakes: Boolean(reasons.airab_mistakes),
+              time_exceeded: Boolean(reasons.time_exceeded),
+              weak_murajat: Boolean(reasons.weak_murajat),
+              weak_juzulhali: Boolean(reasons.weak_juzulhali),
+              updated_at: nowUtcIso(),
+            },
+          ],
+          { onConflict: "student_id,activity_date", returning: "minimal" }
+        ),
+        logTeacherActivity(source, session, activityDate),
+      ]);
       return res.status(200).json({ ok: true, no_jadeed: true, reasons });
     }
 
@@ -98,8 +124,6 @@ export default async function handler(req, res) {
     // so Jadeed Page counting, Student USR, and E-learning Automation stay 100% accurate.
     const surahNumber = Number(body.surah_number);
     const ayahNumber = Number(body.ayah_number);
-    const adminOverride = Boolean(body.admin_override);
-    const isAdmin = session.role === "admin";
 
     if (!Number.isInteger(surahNumber) || !Number.isInteger(ayahNumber) || surahNumber < 1 || surahNumber > 114 || ayahNumber < 1) {
       return res.status(400).json({ error: "Valid Surah and Ayah are required." });
@@ -112,21 +136,24 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: `Could not resolve Mushaf page for Surah #${surahNumber} Ayah ${ayahNumber}.` });
     }
 
-    // Fetch student's full Jadeed history & exact DB surah_id in parallel
-    const [historyEntries, surahRows] = await Promise.all([
+    // Fetch special day status, full Jadeed history & cached surah row in ONE parallel round-trip
+    const [dayStatus, historyEntries, surahDb] = await Promise.all([
+      getSpecialDayStatus(source, studentId, activityDate),
       supabaseSelectAll(source, "jadeed_entries", {
         select: "id,activity_date,surah_id,page_number,ayah_number,created_at,surahs(number,name_en)",
         student_id: `eq.${studentId}`,
         order: "activity_date.asc,created_at.asc",
       }),
-      supabaseSelect(source, "surahs", {
-        select: "id,number,name_en,name_ar",
-        number: `eq.${surahNumber}`,
-        limit: "1",
-      }),
+      getCachedSurahRow(source, surahNumber),
     ]);
 
-    const surahDb = surahRows[0];
+    if (dayStatus) {
+      return res.status(409).json({
+        error: `Student is marked ${dayStatus.label} today — entries are locked. Contact Janab Mustafa Sabun (0313-2525352) to undo.`,
+        code: "DAY_STATUS_LOCKED",
+      });
+    }
+
     if (!surahDb) return res.status(400).json({ error: `Surah #${surahNumber} not found in database.` });
 
     // Strict 1-Jadeed-Per-Day & Forward-Only Lock: completely disabled for ALL users (including admin/burooj)
@@ -176,27 +203,28 @@ export default async function handler(req, res) {
       },
     ]);
 
-    // Ensure today's no_jadeed is cleared
-    await supabaseUpsert(
-      source,
-      "jadeed_daily",
-      [
-        {
-          student_id: studentId,
-          activity_date: activityDate,
-          no_jadeed: false,
-          weak_hifz: false,
-          airab_mistakes: false,
-          time_exceeded: false,
-          weak_murajat: false,
-          weak_juzulhali: false,
-          updated_at: nowUtcIso(),
-        },
-      ],
-      { onConflict: "student_id,activity_date", returning: "minimal" }
-    );
-
-    await logTeacherActivity(source, session, activityDate);
+    // Clear today's no_jadeed & log teacher attendance in parallel (saves 2 sequential round-trips)
+    await Promise.all([
+      supabaseUpsert(
+        source,
+        "jadeed_daily",
+        [
+          {
+            student_id: studentId,
+            activity_date: activityDate,
+            no_jadeed: false,
+            weak_hifz: false,
+            airab_mistakes: false,
+            time_exceeded: false,
+            weak_murajat: false,
+            weak_juzulhali: false,
+            updated_at: nowUtcIso(),
+          },
+        ],
+        { onConflict: "student_id,activity_date", returning: "minimal" }
+      ),
+      logTeacherActivity(source, session, activityDate),
+    ]);
 
     const row = inserted[0] || {};
     return res.status(201).json({

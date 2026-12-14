@@ -2122,6 +2122,7 @@ document.addEventListener("click", async (e) => {
   }
 
   if (e.target.closest("#clearNoJadeedBtn")) {
+    setSaveBadge("jdSaveBadge", "saving", "Clearing…");
     try {
       await api("/api/teacher/jadeed", {
         method: "POST",
@@ -2131,9 +2132,15 @@ document.addEventListener("click", async (e) => {
           activity_date: state.today,
         }),
       });
+      if (state.dayData) {
+        state.dayData.no_jadeed = false;
+        state.dayData.no_jadeed_details = null;
+      }
+      renderJadeedSection();
+      setSaveBadge("jdSaveBadge", "idle", "Ready");
       showToast("No Jadeed cleared");
-      await loadStudentDay();
     } catch (err) {
+      setSaveBadge("jdSaveBadge", "err", "Error");
       showToast(err.message, "err");
     }
   }
@@ -2142,13 +2149,14 @@ document.addEventListener("click", async (e) => {
 $("saveJadeedBtn").addEventListener("click", async () => {
   const btn = $("saveJadeedBtn");
   btn.disabled = true;
+  let savedOk = false;
   let serverErrorShown = false;
   setSaveBadge("jdSaveBadge", "saving", "Saving…");
   try {
     const surahNumber = Number(state.jadeedWheel.surahNumber);
     const ayahNumber = Number(state.jadeedWheel.ayahNumber);
     const autoPage = resolveClientMushafPage(surahNumber, ayahNumber);
-    await api("/api/teacher/jadeed", {
+    const res = await api("/api/teacher/jadeed", {
       method: "POST",
       body: JSON.stringify({
         action: "add",
@@ -2159,10 +2167,31 @@ $("saveJadeedBtn").addEventListener("click", async () => {
         activity_date: state.today,
       }),
     });
+    savedOk = true;
     tapFeedback();
     showToast(`Jadeed saved ✓ (P:${autoPage} · A:${ayahNumber})`);
     $("noJadeedDrawer").classList.add("hidden");
-    await loadStudentDay();
+    // Apply saved entry directly to local state (avoids redundant 9-query loadStudentDay reload!)
+    if (state.dayData && res?.entry) {
+      const ent = res.entry;
+      state.dayData.jadeed = [...(state.dayData.jadeed || []), ent];
+      state.dayData.latest_jadeed = {
+        id: ent.id,
+        activity_date: ent.activity_date,
+        surah_id: ent.surah_id,
+        surah_number: Number(ent.surah_number),
+        surah_name: ent.surah_name,
+        page_number: Number(ent.page_number),
+        ayah_number: Number(ent.ayah_number),
+      };
+      state.dayData.no_jadeed = false;
+      state.dayData.no_jadeed_details = null;
+      renderJadeedSection();
+      setSaveBadge("jdSaveBadge", "saved", "✓ Logged");
+      renderDayStatusUI();
+    } else {
+      await loadStudentDay();
+    }
   } catch (err) {
     serverErrorShown = true;
     setSaveBadge("jdSaveBadge", "err", "Blocked");
@@ -2184,30 +2213,42 @@ $("saveJadeedBtn").addEventListener("click", async () => {
     showToast(rawMsg, "err");
   } finally {
     btn.disabled = false;
-    if (!serverErrorShown) {
+    if (!savedOk && !serverErrorShown) {
       checkClientForwardGuard();
     }
   }
 });
 
 $("confirmNoJadeedBtn").addEventListener("click", async () => {
+  const btn = $("confirmNoJadeedBtn");
+  btn.disabled = true;
   setSaveBadge("jdSaveBadge", "saving", "Saving…");
   try {
+    const reasonsSnapshot = { ...state.noJadeedSelected };
     await api("/api/teacher/jadeed", {
       method: "POST",
       body: JSON.stringify({
         action: "no_jadeed",
         student_id: state.activeStudent.id,
-        reasons: state.noJadeedSelected,
+        reasons: reasonsSnapshot,
         activity_date: state.today,
       }),
     });
     $("noJadeedDrawer").classList.add("hidden");
+    if (state.dayData) {
+      state.dayData.no_jadeed = true;
+      state.dayData.no_jadeed_details = { no_jadeed: true, ...reasonsSnapshot };
+      renderJadeedSection();
+      setSaveBadge("jdSaveBadge", "saved", "No Jadeed");
+    } else {
+      await loadStudentDay();
+    }
     showToast("Marked No Jadeed today");
-    await loadStudentDay();
   } catch (err) {
     setSaveBadge("jdSaveBadge", "err", "Error");
     showToast(err.message, "err");
+  } finally {
+    btn.disabled = false;
   }
 });
 
@@ -2251,19 +2292,31 @@ $("saveAndEmailBtn").addEventListener("click", async () => {
   const btn = $("saveAndEmailBtn");
   btn.disabled = true;
   btn.textContent = "Saving & Sending Email…";
+  setSaveBadge("hwSaveBadge", "saving", "Saving…");
   try {
-    await saveHomeworkOnly();
+    const hwPayload = {
+      murajat: $("hwMurajat").value.trim(),
+      juzulhali: $("hwJuzulhali").value.trim(),
+      jadeed: $("hwJadeed").value.trim(),
+    };
+    // Combined single request: saves Homework + sends Email in parallel on the server!
     const res = await api("/api/teacher/send-email", {
       method: "POST",
       body: JSON.stringify({
         student_id: state.activeStudent.id,
         activity_date: state.today,
+        homework: hwPayload,
       }),
     });
-    if (state.dayData) state.dayData.email_sent_today = true;
+    setSaveBadge("hwSaveBadge", "saved", "✓ Saved");
+    if (state.dayData) {
+      state.dayData.homework = hwPayload;
+      state.dayData.email_sent_today = true;
+    }
     renderHomeworkEmailStatus();
     showToast(res.message);
   } catch (err) {
+    setSaveBadge("hwSaveBadge", "err", "Error");
     renderHomeworkEmailStatus(err.message);
     showToast(err.message, "err");
   } finally {
