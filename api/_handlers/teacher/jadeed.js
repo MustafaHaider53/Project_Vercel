@@ -74,7 +74,7 @@ export default async function handler(req, res) {
       });
       if (existingToday.length > 0) {
         return res.status(409).json({
-          error: "Jadeed has already been entered today. Kindly contact Janab Mustafa Sabun (0313-2525352).",
+          error: "Jadeed for today is already entered. Double entry on the same day is not allowed. If this was a mistake, kindly contact Janab Mustafa Sabun (0313-2525352).",
           code: "DUPLICATE_TODAY_BLOCKED",
           can_override: false,
         });
@@ -148,7 +148,7 @@ export default async function handler(req, res) {
       const exObj = Array.isArray(ex.surahs) ? ex.surahs[0] : ex.surahs;
       const exSurah = exObj?.name_en || `Surah #${ex.surah_id}`;
       return res.status(409).json({
-        error: `Jadeed has already been entered today (${exSurah}, Page ${ex.page_number}, Ayah ${ex.ayah_number}). Double entry is not allowed — kindly contact Janab Mustafa Sabun (0313-2525352).`,
+        error: `Jadeed for today is already entered (${exSurah} · Page ${ex.page_number} · Ayah ${ex.ayah_number}). Double entry on the same day is not allowed. If this was a mistake, kindly contact Janab Mustafa Sabun (0313-2525352).`,
         code: "DUPLICATE_TODAY_BLOCKED",
         can_override: false,
       });
@@ -165,7 +165,7 @@ export default async function handler(req, res) {
 
     if (!check.allowed) {
       return res.status(400).json({
-        error: `${check.reason} Kindly contact Janab Mustafa Sabun (0313-2525352).`,
+        error: `${check.reason} If the previous entry was a mistake, kindly contact Janab Mustafa Sabun (0313-2525352).`,
         code: check.code || "BACKWARD_BLOCKED",
         can_override: false,
       });

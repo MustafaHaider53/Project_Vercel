@@ -469,14 +469,17 @@ export function validateForwardJadeed({
       return {
         allowed: false,
         code: "BACKWARD_PAGE",
-        reason: `Cannot move backward in ${latestSurahName}: latest is Page ${latestPage} Ayah ${latestAyah}, you selected Page ${pg}.`,
+        reason: `Student is already on ${latestSurahName} (Page ${latestPage}, Ayah ${latestAyah}). Cannot go backward to Page ${pg}.`,
       };
     }
     if (pg === latestPage && ay <= latestAyah) {
       return {
         allowed: false,
         code: "BACKWARD_AYAH",
-        reason: `Cannot go backward or repeat in ${latestSurahName}: latest is Page ${latestPage} Ayah ${latestAyah}, you selected Ayah ${ay}.`,
+        reason:
+          ay === latestAyah
+            ? `Student is already on ${latestSurahName} (Page ${latestPage}, Ayah ${latestAyah}). Repeating Ayah ${ay} is not allowed.`
+            : `Student is already on ${latestSurahName} (Page ${latestPage}, Ayah ${latestAyah}). Cannot go backward to Ayah ${ay}.`,
       };
     }
     return { allowed: true };
